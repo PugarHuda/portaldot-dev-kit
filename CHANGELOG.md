@@ -51,6 +51,41 @@ here for repo-level chronology.
   `@polkadot/api` chain queries, shared KB parser reads Python's
   `error_fixes.yaml`. `doctor` verified against `wss://rpc.polkadot.io`.
 
+## [Unreleased]
+
+Portaldot V3 support. Mainnet still runs `portaldot-1002` (V13 metadata);
+the V3 testnet runs `portaldot-v3` 3003 (V14, pallet-revive/EVM). pdk now
+works on both, verified live against `wss://mainnet.portaldot.io` and
+`wss://test-node-v3.portaldot.dev`.
+
+### Added
+- **`--node mainnet | testnet | local`** aliases, in both CLIs.
+- **101 curated FailLens fixes for the V3 runtime**: all 58 `revive.*`
+  errors (AccountUnmapped → `map_account`, StorageDepositNotEnoughFunds
+  with the Dec-2026 20% deposit cut, TxFeeOverdraw, CodeRejected …), plus
+  V3-only `contracts`, `assets`, `balances` and `system` errors. Every key
+  is verified against live V3 metadata (`pdk/data/error_index.portaldot-v3.json`).
+- `pdk doctor` names what a runtime can deploy: pallet-revive with the EVM
+  RPC + chain ID on V3, ink! 3.x on mainnet, and the right explorer per
+  runtime. `--json` gains `revivePresent`.
+
+### Fixed
+- **Every event decode crashed on V3** (`Decoder class for "Phase" not
+  found`): `connect()` forced the `substrate-node-template` preset, which
+  V13 needs and V14 breaks. It now picks the registry by metadata version,
+  and `decode_block_events` uses the stock decoder on V14. Fixes `report`,
+  `debug --watch` and `send`/`assets` success confirmation on V3.
+- **Wrong error names from live metadata on V14.** `build_live_index` /
+  `extract_index.py` used each error's list position, but V14 variants
+  carry an explicit index (V3's Revive starts at 1), so `explain
+  --module 80 --error 39` named the wrong error. pdk-ts was already right.
+  Re-verified: the shipped 1002 index equals mainnet's live metadata.
+- **`explain --module/--error --node` preferred the 1002 offline index**
+  even for another chain, where 47 codes name a different error. With
+  `--node`, the node's metadata now wins (both CLIs).
+- `kb` coverage counted KB entries over index entries, so out-of-index
+  entries could push it past 100%. It now reports index codes with a fix.
+
 ## [0.2.0] — 2026-08-07
 
 Closes the command-surface gap with `pdk-ts`, and with it the claim that

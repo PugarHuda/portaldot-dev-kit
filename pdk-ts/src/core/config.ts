@@ -13,8 +13,16 @@
 
 export const DEFAULT_NODE = 'ws://127.0.0.1:9944';
 
+/** `--node` aliases, same table as pdk (Python) `pdk/config.py:NETWORKS`. */
+export const NETWORKS: Record<string, string> = {
+  local: DEFAULT_NODE,
+  mainnet: 'wss://mainnet.portaldot.io', // runtime portaldot-1002
+  testnet: 'wss://test-node-v3.portaldot.dev', // runtime portaldot-v3 (Revive/EVM)
+};
+
 export function resolveNode(cliOverride?: string): string {
-  const url = cliOverride ?? process.env.PDK_TS_NODE ?? DEFAULT_NODE;
+  const raw = cliOverride ?? process.env.PDK_TS_NODE ?? DEFAULT_NODE;
+  const url = NETWORKS[raw.trim().toLowerCase()] ?? raw;
   validateNodeUrl(url);
   return url;
 }

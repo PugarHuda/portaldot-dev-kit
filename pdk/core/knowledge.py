@@ -75,9 +75,14 @@ def build_live_index(substrate) -> dict[str, str]:
                 continue
         errors = getattr(pallet, "errors", None) or []
         for ei, err in enumerate(errors):
-            name = getattr(err, "name", None) or (err.value.get("name") if hasattr(err, "value") else None)
+            value = err.value if hasattr(err, "value") and isinstance(err.value, dict) else {}
+            name = getattr(err, "name", None) or value.get("name")
+            # V14+ variants carry an explicit index that can skip numbers
+            # (portaldot-v3's Revive starts at 1), so position is only the
+            # fallback for V13, which has no index field.
+            code = value.get("index", ei)
             if name:
-                live[f"{int(idx)}.{ei}"] = f"{pallet.name}.{name}"
+                live[f"{int(idx)}.{int(code)}"] = f"{pallet.name}.{name}"
     return live
 
 

@@ -149,9 +149,10 @@ export function resolveByName(name: string): ExplainReport | null {
 export async function run(opts: ExplainOptions): Promise<void> {
   try {
     // Fast-path: --module/--error resolves against the offline index
-    // (202 entries, Portaldot-1002 verified) unless --live is passed.
-    // Falls back to metadata walk if the index has no matching entry.
-    if (opts.module && opts.error && !opts.live) {
+    // (202 entries, Portaldot-1002 verified) only when no --node is named.
+    // On portaldot-v3, 47 of those codes name a DIFFERENT error, so a named
+    // node's own metadata must win. Falls back to a metadata walk on a miss.
+    if (opts.module && opts.error && !opts.live && !opts.node) {
       const moduleIdx = Number(opts.module);
       const errorIdx = Number(opts.error);
       if (Number.isInteger(moduleIdx) && moduleIdx >= 0 && Number.isInteger(errorIdx) && errorIdx >= 0) {
@@ -171,9 +172,6 @@ export async function run(opts: ExplainOptions): Promise<void> {
             kbEntry: Boolean(kbEntry),
             source: 'index',
             indexFingerprint: {specName: INDEX_SPEC_NAME, specVersion: INDEX_SPEC_VERSION},
-            warning: opts.node
-              ? `Offline index resolved this against ${INDEX_SPEC_NAME}-${INDEX_SPEC_VERSION}. If your --node points at a different chain the name may be wrong — pass --live to force a metadata walk.`
-              : undefined,
           }, opts);
           return;
         }

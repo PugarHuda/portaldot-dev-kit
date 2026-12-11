@@ -1083,3 +1083,534 @@ vesting.AmountLow:
   summary: "The vesting transfer amount is below the minimum needed to create a schedule."
   steps:
     - "Increase the transferred amount to at least `MinVestedTransfer`."
+
+# ============================================================================
+# portaldot-v3 runtime (spec 3003, the V3 testnet since Oct 2026).
+# Every key below is VERIFIED against the live portaldot-v3-3003 metadata
+# (wss://test-node-v3.portaldot.dev). These pallets/errors do not exist on
+# mainnet portaldot-1002; FailLens resolves them by name, so they apply
+# wherever the runtime emits them.
+# ============================================================================
+
+# --- revive (pallet-revive: Solidity / PolkaVM contracts) -------------------
+revive.AccountUnmapped:
+  summary: "Your Substrate account has no EVM address mapping yet, so pallet-revive refuses to act for it."
+  steps:
+    - "Submit `revive.map_account()` once from this account (Polkadot.js or node-console.portaldot.dev → Developer → Extrinsics)."
+    - "Then fund and use the MAPPED H160: get it via Developer → Runtime calls → reviveApi → accountId. It is NOT the address the same key has on Ethereum/BSC."
+    - "From the CLI: `pdk call Revive map_account --from <your key URI> --node testnet` (add `--dry-run` first to see the fee)."
+
+revive.AccountAlreadyMapped:
+  summary: "This account is already mapped to an EVM address; mapping it again is not needed."
+  steps:
+    - "Skip `map_account` and go straight to deploying or calling."
+    - "If the EVM side shows no balance, you are probably looking at the Ethereum-derived address; read the real one from reviveApi → accountId."
+
+revive.AutoMappingEnabled:
+  summary: "This runtime maps accounts automatically, so a manual `map_account` call is refused."
+  steps:
+    - "Drop the `map_account` call from your script; the mapping already exists."
+
+revive.StorageDepositNotEnoughFunds:
+  summary: "The deployer can't cover the storage deposit the contract code and state need."
+  steps:
+    - "Fund the deployer with more tPOT: ask in #tpot-faucet or open a ticket on the Portaldot Discord."
+    - "Deposits were cut to 20% on testnet (Dec 2026): a ~4 KB contract now needs ~72 tPOT, not ~359."
+    - "Deploying the exact same code again only charges the base deposit, so a fresh code hash costs more than a redeploy."
+
+revive.StorageDepositLimitExhausted:
+  summary: "The contract wrote more storage than the deposit limit you set allows."
+  steps:
+    - "Raise `storage_deposit_limit` on the call, or leave it unset so the dry-run's estimate is used."
+    - "Over EVM RPC, let `eth_estimateGas` size the tx instead of hard-coding gas; it slightly overestimates, which is safe."
+
+revive.TxFeeOverdraw:
+  summary: "The `gas` in your Ethereum transaction was too low to cover both the fee and the storage deposit."
+  steps:
+    - "Use `eth_estimateGas` (Hardhat/ethers do this by default) instead of a fixed gas limit."
+    - "On Portaldot the storage deposit is paid out of the gas budget, so deploys need far more 'gas' than on Ethereum."
+
+revive.OutOfGas:
+  summary: "The contract ran out of gas (weight) before it finished."
+  steps:
+    - "Increase the gas/weight limit, or re-estimate with `eth_estimateGas` / a dry-run."
+    - "Look for unbounded loops over storage in the called function."
+
+revive.ContractReverted:
+  summary: "The contract ran but reverted (a Solidity `revert`/`require` failed), so its changes were rolled back."
+  steps:
+    - "Read the revert reason: call the same function with `eth_call` against the EVM RPC to get the error data."
+    - "Check the `require` conditions: caller, msg.value, and argument values."
+
+revive.ContractTrapped:
+  summary: "The contract crashed (trapped) during execution, e.g. a panic, assert, or invalid opcode."
+  steps:
+    - "Reproduce locally (Hardhat) with the same inputs; a trap usually means an `assert`, division by zero or array out-of-bounds."
+
+revive.ContractNotFound:
+  summary: "There is no contract at the address you called."
+  steps:
+    - "Check the address and that the deploy actually succeeded (look for Revive.Instantiated in the block)."
+    - "Use the contract's H160 on the EVM side; don't mix it up with your mapped account address."
+
+revive.CodeNotFound:
+  summary: "No uploaded code matches the code hash you tried to instantiate."
+  steps:
+    - "Upload the code first (`revive.upload_code`), or deploy with the full blob instead of a hash."
+
+revive.CodeInfoNotFound:
+  summary: "The runtime has no metadata for this code hash."
+  steps:
+    - "Upload the code again and use the hash returned by `Revive.CodeStored`."
+
+revive.CodeRejected:
+  summary: "The node rejected the contract code: it failed validation or lacks the expected entry points."
+  steps:
+    - "Compile for PolkaVM with `resolc` (Solidity → PolkaVM), or send plain EVM bytecode over the EVM RPC — not ink!/Wasm."
+    - "Make sure you upload the compiled blob, not the ABI or source."
+    - "A node operator can see why with `-lruntime::revive=debug`."
+
+revive.BlobTooLarge:
+  summary: "The contract code is bigger than pallet-revive allows."
+  steps:
+    - "Turn on the optimizer, remove unused code, or split the contract into a library plus a smaller main contract."
+
+revive.StaticMemoryTooLarge:
+  summary: "The contract declares more memory (static data + stack) than allowed."
+  steps:
+    - "Shrink large constant arrays/strings, or move them into storage."
+
+revive.BasicBlockTooLarge:
+  summary: "A single code block in the compiled program is too large for PolkaVM."
+  steps:
+    - "Break up very large functions and rebuild with the optimizer on."
+
+revive.InvalidInstruction:
+  summary: "The program contains an instruction PolkaVM doesn't support."
+  steps:
+    - "Rebuild with the `resolc` version that matches the node; older/newer toolchains can emit unsupported instructions."
+
+revive.InvalidSyscall:
+  summary: "The contract called a host function that this runtime doesn't provide."
+  steps:
+    - "Match your compiler (resolc) version to the node's runtime, then rebuild."
+
+revive.ExecutionFailed:
+  summary: "PolkaVM failed while running the program, which usually means the blob is malformed."
+  steps:
+    - "Rebuild from scratch and redeploy; check that the upload wasn't truncated or hex-encoded twice."
+
+revive.DuplicateContract:
+  summary: "A contract already exists at the address this deploy would create."
+  steps:
+    - "Change the salt (CREATE2) or deploy from another nonce, so the address differs."
+
+revive.PendingDepositCleanup:
+  summary: "The address still holds deposits from a terminated contract that haven't been cleaned up yet."
+  steps:
+    - "Wait a few blocks for the deletion queue to drain, then retry, or deploy with a different salt."
+
+revive.TransferFailed:
+  summary: "A value transfer inside the contract call failed, usually from too little free balance."
+  steps:
+    - "Fund the sender (or the contract) with more tPOT, keeping the existential deposit in mind."
+
+revive.BalanceConversionFailed:
+  summary: "A U256 value couldn't be converted to a native balance; it's too large."
+  steps:
+    - "Check `msg.value` and the amounts: tPOT has 14 decimals natively, while EVM tools assume 18."
+
+revive.ValueTooLarge:
+  summary: "An event or storage item is bigger than the runtime's size limit."
+  steps:
+    - "Store large data off-chain (e.g. IPFS) and keep only a hash on-chain."
+
+revive.CallDataTooLarge:
+  summary: "The call data you sent is larger than allowed."
+  steps:
+    - "Send less data per call, or batch it across several transactions."
+
+revive.ReturnDataTooLarge:
+  summary: "The contract tried to return more data than allowed."
+  steps:
+    - "Return a smaller result, or page through it with offset/limit arguments."
+
+revive.MaxCallDepthReached:
+  summary: "Contracts called each other too deeply (recursion limit hit)."
+  steps:
+    - "Flatten the cross-contract call chain or remove recursive calls."
+
+revive.ReentranceDenied:
+  summary: "A call re-entered a contract that forbids reentrancy."
+  steps:
+    - "This is usually a reentrancy guard doing its job; restructure so the callback doesn't call back in."
+
+revive.ReenteredPallet:
+  summary: "A contract called into the runtime, which then called back into pallet-revive; that's not allowed."
+  steps:
+    - "Avoid runtime calls (precompiles) that dispatch back into contracts."
+
+revive.StateChangeDenied:
+  summary: "The contract tried to change state during a read-only (static/view) call."
+  steps:
+    - "Use a transaction, not `eth_call`, or don't call a state-changing function from a `view`."
+
+revive.TerminatedWhileReentrant:
+  summary: "A contract tried to self-destruct while it was still on the call stack."
+  steps:
+    - "Only terminate from a top-level call, never from inside a callback."
+
+revive.TerminatedInConstructor:
+  summary: "The contract self-destructed in its own constructor."
+  steps:
+    - "Remove `selfdestruct` from the constructor path."
+
+revive.InputForwarded:
+  summary: "The call input was already forwarded to another contract and can't be read again."
+  steps:
+    - "Copy the input before forwarding it, or don't use the forward-input flag."
+
+revive.InvalidCallFlags:
+  summary: "An invalid combination of call flags was passed to a contract call."
+  steps:
+    - "Check the low-level call flags in your contract; this is usually a compiler or hand-written assembly issue."
+
+revive.TooManyTopics:
+  summary: "An event was emitted with more indexed topics than allowed."
+  steps:
+    - "Use at most 4 topics per event (3 `indexed` params + the signature in Solidity)."
+
+revive.OutOfBounds:
+  summary: "The contract passed a memory range outside its sandbox to a host function."
+  steps:
+    - "This points to a compiler bug or bad assembly; rebuild with a current `resolc`."
+
+revive.DecodingFailed:
+  summary: "Input to a contract host function couldn't be decoded as the expected type."
+  steps:
+    - "Check the ABI encoding of your arguments against the function signature."
+
+revive.InvalidStorageFlags:
+  summary: "Invalid flags were passed to a storage host function."
+  steps:
+    - "Rebuild with a `resolc` version matching the node."
+
+revive.OutOfTransientStorage:
+  summary: "The contract used more transient storage (TSTORE) than allowed."
+  steps:
+    - "Store less in transient storage per transaction."
+
+revive.InvalidImmutableAccess:
+  summary: "Immutable data was read during deploy or written outside the constructor."
+  steps:
+    - "Set `immutable` values only in the constructor and read them only in normal calls."
+
+revive.MaxDelegateDependenciesReached:
+  summary: "The contract has hit the maximum number of delegate (library) dependencies."
+  steps:
+    - "Remove unused delegate dependencies before adding new ones."
+
+revive.DelegateDependencyNotFound:
+  summary: "The delegate dependency you tried to remove isn't registered."
+  steps:
+    - "Check the code hash; only remove dependencies you added earlier."
+
+revive.DelegateDependencyAlreadyExists:
+  summary: "That delegate dependency is already registered."
+  steps:
+    - "Skip adding it again."
+
+revive.CannotAddSelfAsDelegateDependency:
+  summary: "A contract can't list its own code hash as a delegate dependency."
+  steps:
+    - "Use another contract's code hash."
+
+revive.CodeInUse:
+  summary: "The code can't be removed because a live contract still uses it."
+  steps:
+    - "Terminate every contract that uses this code before removing it."
+
+revive.RefcountOverOrUnderflow:
+  summary: "The code's reference counter went out of range."
+  steps:
+    - "This is a runtime accounting bug; report the tx hash in #dev-chat on the Portaldot Discord."
+
+revive.InvalidSchedule:
+  summary: "The runtime's cost schedule is invalid."
+  steps:
+    - "Nothing to fix on your side; report it to the Portaldot team in #dev-chat."
+
+revive.InvalidGenericTransaction:
+  summary: "The transaction used for a dry-run (e.g. eth_estimateGas / eth_call) is malformed."
+  steps:
+    - "Check the `from`, `to`, `value` and `data` fields; `from` must be a mapped account with funds."
+
+revive.UnsupportedPrecompileAddress:
+  summary: "You called a precompile address this runtime doesn't support."
+  steps:
+    - "Use only the precompiles listed for Portaldot V3 (e.g. the Assets precompiles)."
+
+revive.PrecompileDelegateDenied:
+  summary: "This precompile can't be called via delegatecall."
+  steps:
+    - "Call the precompile directly with `call`, not `delegatecall`."
+
+revive.EcdsaRecoveryFailed:
+  summary: "Recovering a public key from the ECDSA signature failed."
+  steps:
+    - "Check the signature's v/recovery id and that you signed the right message hash."
+
+revive.EvmConstructorNonEmptyData:
+  summary: "EVM constructors take no separate data; the args belong in the code blob."
+  steps:
+    - "Append the ABI-encoded constructor args to the bytecode (ethers/Hardhat do this for you) and send empty data."
+
+revive.EvmConstructedFromHash:
+  summary: "EVM contracts can't be instantiated from a stored code hash."
+  steps:
+    - "Deploy with the full bytecode (instantiate_with_code) instead."
+
+revive.InvalidJump:
+  summary: "The EVM bytecode jumped to an invalid destination."
+  steps:
+    - "The bytecode is corrupt or hand-modified; recompile and redeploy."
+
+revive.StackUnderflow:
+  summary: "The EVM bytecode popped from an empty stack."
+  steps:
+    - "Recompile; this indicates malformed bytecode or a compiler bug."
+
+revive.StackOverflow:
+  summary: "The EVM stack overflowed (too many nested values or calls)."
+  steps:
+    - "Reduce deep recursion / local variables, then recompile."
+
+revive.StorageRefundNotEnoughFunds:
+  summary: "The contract can't refund its storage deposit; the runtime's accounting is out of sync."
+  steps:
+    - "This is a runtime bug; report the tx hash to the Portaldot team in #dev-chat."
+
+revive.StorageRefundLocked:
+  summary: "The contract's storage deposit is locked (e.g. used elsewhere) and can't be refunded yet."
+  steps:
+    - "Release whatever is holding the deposit (governance or another pallet), then retry."
+
+# --- contracts (V3 runtime additions) ---------------------------------------
+contracts.StorageDepositNotEnoughFunds:
+  summary: "The caller can't pay the storage deposit the contract needs."
+  steps:
+    - "Fund the account with more tPOT (#tpot-faucet or a Discord ticket). Deposits are 20% of their old level on testnet."
+
+contracts.StorageDepositLimitExhausted:
+  summary: "The contract created more storage than your deposit limit allows."
+  steps:
+    - "Raise `storage_deposit_limit`, or pass none so the dry-run's estimate is used."
+
+contracts.ContractReverted:
+  summary: "The ink! contract ran but returned an error, so its storage changes were rolled back."
+  steps:
+    - "Dry-run the message (`cargo contract call --dry-run`) to read the returned error value."
+
+contracts.CodeRejected:
+  summary: "The contract's Wasm was rejected, usually because it uses an API this node doesn't support."
+  steps:
+    - "Build with an ink! version this runtime supports; run `pdk doctor --node <url>` to see what it accepts."
+
+contracts.Indeterministic:
+  summary: "Code flagged as indeterministic (e.g. uses floats) was used where determinism is required."
+  steps:
+    - "Upload deterministic code (no floating point) for normal on-chain execution."
+
+contracts.CodeInUse:
+  summary: "The code can't be removed while a contract still uses it."
+  steps:
+    - "Terminate every contract that runs this code first."
+
+contracts.CodeInfoNotFound:
+  summary: "No code info exists for this code hash."
+  steps:
+    - "Re-upload the code and use the hash from the `CodeStored` event."
+
+contracts.StateChangeDenied:
+  summary: "The contract tried to change state in a read-only call."
+  steps:
+    - "Submit a transaction instead of a dry-run/RPC call for state-changing messages."
+
+contracts.InvalidSchedule:
+  summary: "The runtime's contract cost schedule is invalid."
+  steps:
+    - "Nothing to fix on your side; report it in #dev-chat."
+
+contracts.InvalidCallFlags:
+  summary: "An invalid combination of call flags was used in a cross-contract call."
+  steps:
+    - "Check the `CallFlags` you build in your ink! code."
+
+contracts.XCMDecodeFailed:
+  summary: "The XCM program passed by the contract couldn't be decoded."
+  steps:
+    - "Check the XCM version and encoding you build in the contract."
+
+contracts.MigrationInProgress:
+  summary: "A pallet migration is still running, so contract calls are paused."
+  steps:
+    - "Wait a few blocks and retry."
+
+contracts.NoMigrationPerformed:
+  summary: "`migrate` was called but there was nothing to migrate."
+  steps:
+    - "No action needed."
+
+contracts.MaxDelegateDependenciesReached:
+  summary: "The contract has the maximum number of delegate dependencies."
+  steps:
+    - "Remove unused delegate dependencies first."
+
+contracts.DelegateDependencyNotFound:
+  summary: "The delegate dependency to remove isn't registered."
+  steps:
+    - "Only remove dependencies you previously added."
+
+contracts.DelegateDependencyAlreadyExists:
+  summary: "That delegate dependency is already registered."
+  steps:
+    - "Skip adding it again."
+
+contracts.CannotAddSelfAsDelegateDependency:
+  summary: "A contract can't depend on its own code hash."
+  steps:
+    - "Use another contract's code hash."
+
+contracts.OutOfTransientStorage:
+  summary: "The contract used more transient storage than allowed."
+  steps:
+    - "Store less transient data per call."
+
+# --- assets (V3 runtime additions) ------------------------------------------
+assets.NoAccount:
+  summary: "The account has no balance record for this asset."
+  steps:
+    - "Transfer or mint some of the asset to the account first (or `touch` it)."
+
+assets.UnavailableConsumer:
+  summary: "The account can't hold this asset: it needs a native tPOT balance (a provider) first."
+  steps:
+    - "Send the account at least the existential deposit in tPOT, then retry."
+    - "Or mark the asset `is_sufficient` (needs root) so holders don't need native balance."
+
+assets.AlreadyExists:
+  summary: "The account already has a record for this asset."
+  steps:
+    - "Skip `touch`; the account can already receive the asset."
+
+assets.NoDeposit:
+  summary: "The asset account has no deposit to refund."
+  steps:
+    - "Only call `refund` on accounts created with `touch`."
+
+assets.WouldBurn:
+  summary: "The operation would destroy (burn) some of the asset."
+  steps:
+    - "Keep the balance above `min_balance`, or use a call that explicitly allows burning."
+
+assets.LiveAsset:
+  summary: "The asset is still live, so it can't be destroyed yet."
+  steps:
+    - "Call `start_destroy` first, then `destroy_accounts`, `destroy_approvals` and `finish_destroy`."
+
+assets.AssetNotLive:
+  summary: "The asset is being destroyed, so normal operations are disabled."
+  steps:
+    - "Use another asset; this one is on its way out."
+
+assets.IncorrectStatus:
+  summary: "The asset isn't in the status this call needs."
+  steps:
+    - "Check the asset's status with `pdk storage Assets Asset <id>` and follow the destroy/freeze order."
+
+assets.NotFrozen:
+  summary: "The asset must be frozen before this operation."
+  steps:
+    - "Call `freeze_asset` first, then retry."
+
+assets.CallbackFailed:
+  summary: "A hook the asset runs on this action returned an error."
+  steps:
+    - "Retry with smaller values; if it persists, report the asset id in #dev-chat."
+
+assets.BadAssetId:
+  summary: "The asset id doesn't match what the runtime's id allocator expects."
+  steps:
+    - "Use the next free id the runtime expects, or let it allocate one if supported."
+
+assets.AssetIdAllocationFailed:
+  summary: "The runtime couldn't allocate a new asset id."
+  steps:
+    - "Report it in #dev-chat; the id space may be exhausted on this runtime."
+
+assets.ContainsFreezes:
+  summary: "The asset can't be destroyed while some accounts have freezes on it."
+  steps:
+    - "Thaw those accounts first."
+
+assets.ContainsHolds:
+  summary: "The asset can't be destroyed while some accounts have holds on it."
+  steps:
+    - "Release the holds first."
+
+assets.TooManyReserves:
+  summary: "Too many reserves were set on this asset."
+  steps:
+    - "Set fewer reserves."
+
+assets.IncompleteDepositTransfer:
+  summary: "The asset deposit couldn't be fully moved because of a lock or freeze on the owner."
+  steps:
+    - "Unlock the owner's native balance, then retry."
+
+# --- balances (V3 runtime additions) ----------------------------------------
+balances.Expendability:
+  summary: "This transfer or fee would drop the account below the existential deposit and kill it."
+  steps:
+    - "Send a smaller amount so the sender keeps the existential deposit, or use `transfer_allow_death` on purpose."
+
+balances.TooManyHolds:
+  summary: "The account has the maximum number of balance holds."
+  steps:
+    - "Release an existing hold (e.g. a contract or asset deposit) first."
+
+balances.TooManyFreezes:
+  summary: "The account has the maximum number of balance freezes."
+  steps:
+    - "Thaw an existing freeze first."
+
+balances.IssuanceDeactivated:
+  summary: "Issuance was already deactivated, so it can't be changed."
+  steps:
+    - "No action needed; this is an admin-only path."
+
+balances.DeltaZero:
+  summary: "The amount to change was zero."
+  steps:
+    - "Pass a non-zero amount."
+
+# --- system (V3 runtime additions) ------------------------------------------
+system.CallFiltered:
+  summary: "The runtime's call filter blocked this call (e.g. it's paused, or Safe Mode is on)."
+  steps:
+    - "Check whether the call is paused (TxPause) or the chain is in Safe Mode; retry later or use another call."
+
+system.MultiBlockMigrationsOngoing:
+  summary: "A multi-block migration is running, so the runtime code can't be replaced right now."
+  steps:
+    - "Wait for the migration to finish."
+
+system.NothingAuthorized:
+  summary: "No runtime upgrade was authorized beforehand."
+  steps:
+    - "Authorize the upgrade first (root/governance), then apply it."
+
+system.Unauthorized:
+  summary: "The submitted runtime code doesn't match the authorized upgrade."
+  steps:
+    - "Submit exactly the code whose hash was authorized."

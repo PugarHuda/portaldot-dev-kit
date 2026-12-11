@@ -10,6 +10,9 @@ from scalecodec.base import ScaleBytes
 from substrateinterface import ExtrinsicReceipt, Keypair, SubstrateInterface
 from substrateinterface.exceptions import SubstrateRequestException
 
+from pdk.config import NETWORKS
+from pdk.core.events import metadata_version
+
 _BARE_IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 _GIT_BASH_MANGLED = re.compile(r"^[A-Za-z]:[\\/](?:Program Files[\\/])?Git[\\/](.+)$", re.IGNORECASE)
 
@@ -80,16 +83,33 @@ def pot_to_plancks(amount: float | int | str) -> int:
     return int(scaled)  # Decimal int() truncates toward zero — no float rounding
 
 
-def connect(url: str) -> SubstrateInterface:
-    """Open a connection to a Portaldot node.
+def resolve_node_url(url: str) -> str:
+    """Expand a network alias (``mainnet``, ``testnet``, ``local``) to its endpoint; pass URLs through."""
+    return NETWORKS.get(url.strip().lower(), url)
 
-    The Portaldot runtime (portaldot-1002) predates the MultiAddress type, so
-    its extrinsics still use the legacy ``LookupSource`` type. substrate-interface
-    needs the ``substrate-node-template`` type-registry preset to decode it —
-    without the preset, composing a call fails with
-    'Decoder class for "LookupSource" not found'.
+
+def connect(url: str) -> SubstrateInterface:
+    """Open a connection to a Portaldot node, picking the type registry per runtime.
+
+    Portaldot runs two runtime generations side by side. Mainnet (portaldot-1002)
+    ships V13 metadata and predates MultiAddress: substrate-interface needs the
+    ``substrate-node-template`` preset or composing a call fails with
+    'Decoder class for "LookupSource" not found'. The V3 runtime
+    (portaldot-v3, the testnet since Oct 2026) ships V14 metadata whose
+    portable registry is self-describing, and that same preset BREAKS it:
+    every event decode dies on 'Decoder class for "Phase" not found'.
+    So connect bare, read the metadata version, and only fall back to the
+    preset for a pre-V14 runtime.
     """
-    return SubstrateInterface(url=url, type_registry_preset="substrate-node-template")
+    url = resolve_node_url(url)
+    substrate = SubstrateInterface(url=url)
+    substrate.init_runtime()
+    if metadata_version(substrate) >= 14:
+        return substrate
+    substrate.close()
+    legacy = SubstrateInterface(url=url, type_registry_preset="substrate-node-template")
+    legacy.init_runtime()
+    return legacy
 
 
 def _is_pool_collision(exc: SubstrateRequestException) -> bool:

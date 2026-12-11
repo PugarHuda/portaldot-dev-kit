@@ -72,8 +72,10 @@ def run(
             _emit_error(json_out, "Provide both --module and --error to decode a raw code.")
 
         resolved: str | None = None
-        # Offline fast-path first (unless --live forces a metadata walk).
-        if not live:
+        # Offline fast-path only when no node was named. The index is the
+        # portaldot-1002 map; on portaldot-v3 47 of its codes name a DIFFERENT
+        # error, so with --node the node's own metadata must win.
+        if not live and not node:
             resolved = resolve_code(module, err_index)
             if resolved is not None:
                 source = "index"

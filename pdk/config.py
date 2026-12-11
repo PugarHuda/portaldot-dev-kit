@@ -14,3 +14,21 @@ NODE_BINARY = "portaldot_dev"
 
 # The official Portaldot block explorer (launched May 2026).
 EXPLORER_URL = "https://portalscan.portaldot.io"
+
+# `--node` accepts these aliases in place of a URL (resolved in chain.connect).
+# Endpoints from the Portaldot Discord announcements (#dev-announcement, Oct 2026).
+NETWORKS = {
+    "local": DEFAULT_NODE_URL,
+    "mainnet": "wss://mainnet.portaldot.io",       # runtime portaldot-1002
+    "testnet": "wss://test-node-v3.portaldot.dev",  # runtime portaldot-v3 (Revive/EVM)
+}
+
+# Explorer per runtime spec name; anything unknown falls back to EXPLORER_URL.
+EXPLORERS = {
+    "portaldot": EXPLORER_URL,
+    "portaldot-v3": "https://node-console.portaldot.dev",
+}
+
+# Public EVM JSON-RPC for the V3 runtime (pallet-revive). Chain ID 420420777.
+V3_EVM_RPC = "https://test-evm-rpc-v3.portaldot.dev"
+V3_EVM_CHAIN_ID = 420420777

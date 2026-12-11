@@ -8,6 +8,7 @@
  */
 
 import {describe, it, expect} from 'vitest';
+import {readFileSync} from 'node:fs';
 import {loadKb, loadIndex, kbSize, indexSize, INDEX_SPEC_NAME, INDEX_SPEC_VERSION, indexMatchesChain, indexDrift, indexMeta} from '../src/core/kb.js';
 
 describe('KB / index consistency', () => {
@@ -27,7 +28,9 @@ describe('KB / index consistency', () => {
   it('all KB entries reference names present in the offline index (case-insensitive)', () => {
     const kb = loadKb();
     const index = loadIndex();
-    const indexNames = new Set(Object.values(index).map((n) => n.toLowerCase()));
+    // portaldot-v3 entries are checked against the V3 runtime's own error names.
+    const v3 = JSON.parse(readFileSync(new URL('../../pdk/data/error_index.portaldot-v3.json', import.meta.url), 'utf8'));
+    const indexNames = new Set([...Object.values(index), ...Object.values(v3.index as Record<string, string>)].map((n) => n.toLowerCase()));
     const orphans: string[] = [];
     for (const entry of kb.values()) {
       // `dispatch.*` entries are top-level DispatchError variants, not
