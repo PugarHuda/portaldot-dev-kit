@@ -92,7 +92,11 @@ def run(
     index = load_error_index()
     kb_entries = len(kb)
     index_entries = len(index)
-    coverage = round(kb_entries / index_entries * 100, 1) if index_entries else 0.0
+    # Share of index codes that have a curated fix. Not kb/index: the KB also
+    # holds portaldot-v3 entries that aren't in this index, which would push
+    # a ratio past 100%.
+    covered = index_entries - len(_missing_entries())
+    coverage = round(covered / index_entries * 100, 1) if index_entries else 0.0
     drift, drift_reason = _index_drift()
 
     if verify:

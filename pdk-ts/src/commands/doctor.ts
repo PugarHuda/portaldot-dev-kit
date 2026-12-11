@@ -33,6 +33,7 @@ export interface DoctorReport {
   specVersion: number;
   palletCount: number;
   contractsPresent: boolean;
+  revivePresent: boolean;
   liveness?: {checked: boolean; producing: boolean; blockBefore: number; blockAfter: number};
 }
 
@@ -54,9 +55,9 @@ export async function collectReport(
   ]);
   const runtimeVersion = api.runtimeVersion;
   const palletCount = api.runtimeMetadata.asLatest.pallets.length;
-  const contractsPresent = api.runtimeMetadata.asLatest.pallets.some(
-    (p) => p.name.toString().toLowerCase() === 'contracts',
-  );
+  const palletNames = api.runtimeMetadata.asLatest.pallets.map((p) => p.name.toString().toLowerCase());
+  const contractsPresent = palletNames.includes('contracts');
+  const revivePresent = palletNames.includes('revive');
 
   let liveness: DoctorReport['liveness'];
   if (checkLiveness) {
@@ -75,6 +76,7 @@ export async function collectReport(
     specVersion: runtimeVersion.specVersion.toNumber(),
     palletCount,
     contractsPresent,
+    revivePresent,
     liveness,
   };
 }
@@ -95,10 +97,13 @@ export function renderText(r: DoctorReport): string {
     ['Runtime', stripControlChars(`${r.specName} ${r.specVersion}`)],
     ['Pallets', String(r.palletCount)],
     [
-      'Contracts pallet',
-      r.contractsPresent
-        ? pc.green('present') + pc.dim(' — ink! contracts supported')
-        : pc.yellow('absent'),
+      'Contracts',
+      r.revivePresent
+        ? pc.green('pallet-revive') +
+          pc.dim(' — deploy Solidity via EVM RPC https://test-evm-rpc-v3.portaldot.dev (chain ID 420420777); call revive.map_account once first')
+        : r.contractsPresent
+          ? pc.green('pallet-contracts') + pc.dim(' — API v5, ink! 3.x only')
+          : pc.yellow('none') + pc.dim(' — use native pallets'),
     ],
   ];
   const width = Math.max(...rows.map(([k]) => k.length));

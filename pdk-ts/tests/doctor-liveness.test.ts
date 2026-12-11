@@ -25,6 +25,7 @@ function baseReport(overrides: Partial<DoctorReport> = {}): DoctorReport {
     specVersion: 2003000,
     palletCount: 61,
     contractsPresent: false,
+    revivePresent: false,
     ...overrides,
   };
 }

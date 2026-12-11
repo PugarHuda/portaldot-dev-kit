@@ -76,12 +76,36 @@ def _event_types(substrate) -> dict[int, tuple[str, dict[int, tuple[str, list[st
     return mapping
 
 
+def metadata_version(substrate) -> int:
+    """Runtime metadata version (13 on mainnet portaldot-1002, 14+ on portaldot-v3).
+
+    Anything that can't report one (test doubles, an uninitialised runtime)
+    counts as 13, the legacy path this module was written for.
+    """
+    try:
+        return int(substrate.metadata.value_object[1].index)
+    except (AttributeError, IndexError, TypeError, ValueError):
+        return 13
+
+
 def decode_block_events(substrate, block_hash: str) -> list[BlockEvent]:
     """Decode every event in ``block_hash``, correcting Assets amount widths.
 
     Raises whatever scalecodec raises if the vec still doesn't decode — a
     loud failure beats a half-read event list that looks complete.
     """
+    # V14+ metadata (the portaldot-v3 runtime) is self-describing, so the
+    # stock decoder is correct there and the hand-rolled V13 walk below is
+    # wrong for it (it needs the node-template preset that V14 must not use).
+    if metadata_version(substrate) >= 14:
+        out = []
+        for record in substrate.get_events(block_hash):
+            v = record.value
+            attrs = v.get("attributes")
+            args = list(attrs.values()) if isinstance(attrs, dict) else list(attrs or [])
+            out.append(BlockEvent(v["module_id"], v["event_id"], args, v.get("extrinsic_idx")))
+        return out
+
     # Derived, not hardcoded: the literal twox128("System")++twox128("Events")
     # hex is high-entropy enough that secret scanners flag it as a credential.
     events_key = substrate.create_storage_key("System", "Events").to_hex()

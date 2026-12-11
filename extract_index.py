@@ -70,9 +70,11 @@ for pallet in sub.metadata.pallets:
             continue
     errors = getattr(pallet, "errors", None) or []
     for ei, err in enumerate(errors):
-        name = getattr(err, "name", None) or (err.value.get("name") if hasattr(err, "value") else None)
+        value = err.value if hasattr(err, "value") and isinstance(err.value, dict) else {}
+        name = getattr(err, "name", None) or value.get("name")
+        code = value.get("index", ei)  # V14 explicit variant index; V13 has none
         if name:
-            out[f"{int(idx)}.{ei}"] = f"{pallet.name}.{name}"
+            out[f"{int(idx)}.{int(code)}"] = f"{pallet.name}.{name}"
 
 print(json.dumps(out, indent=0))
 print(f"# pallets={len(sub.metadata.pallets)} codes={len(out)}", file=sys.stderr)

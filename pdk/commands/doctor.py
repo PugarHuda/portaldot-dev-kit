@@ -10,11 +10,25 @@ from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
 
-from pdk.config import DEFAULT_NODE_URL, EXPLORER_URL
-from pdk.core.chain import connect
+from pdk.config import DEFAULT_NODE_URL, EXPLORER_URL, EXPLORERS, V3_EVM_CHAIN_ID, V3_EVM_RPC
+from pdk.core.chain import connect, resolve_node_url
 from pdk.core.decoder import strip_control_chars
 
 console = Console()
+
+
+def contracts_note(spec_name: str, pallet_names: list[str]) -> str:
+    """What a builder can deploy on this runtime, in one line."""
+    if "Revive" in pallet_names:
+        return (
+            "pallet-revive (PolkaVM) — deploy [bold]Solidity[/bold] with Hardhat/Remix via the EVM RPC "
+            f"{V3_EVM_RPC} (chain ID {V3_EVM_CHAIN_ID}); call [bold]revive.map_account[/bold] once first"
+        )
+    if "Contracts" in pallet_names:
+        return (
+            "pallet-contracts, API v5 — supports [bold]ink! 3.x only[/bold] (ink! 4.x+ will not deploy)"
+        )
+    return "none — use native pallets (Assets, Uniques), not smart contracts"
 
 
 def run(
@@ -39,22 +53,25 @@ def run(
 
     pallet_names = [str(pallet.name) for pallet in substrate.metadata.pallets]
     has_contracts = "Contracts" in pallet_names
+    spec_name = ""
+    try:
+        rv = substrate.rpc_request("state_getRuntimeVersion", []).get("result") or {}
+        spec_name = str(rv.get("specName", ""))
+    except Exception:  # noqa: BLE001 — best-effort; rows fall back to generic text
+        pass
 
     if json_out:
         # Shape matches pdk-ts's `doctor --json` so a script can consume
         # either CLI interchangeably (same field names: nodeName,
         # nodeVersion, specName, specVersion, palletCount).
         node_name = node_version = ""
-        spec_name = ""
         try:
             node_name = str(substrate.rpc_request("system_name", []).get("result", ""))
             node_version = str(substrate.rpc_request("system_version", []).get("result", ""))
-            rv = substrate.rpc_request("state_getRuntimeVersion", []).get("result") or {}
-            spec_name = str(rv.get("specName", ""))
         except Exception:  # noqa: BLE001 — best-effort enrichment; core fields below still emit
             pass
         report = {
-            "endpoint": node,
+            "endpoint": resolve_node_url(node),
             "chain": str(substrate.chain or "unknown"),
             "nodeName": node_name,
             "nodeVersion": node_version,
@@ -62,6 +79,7 @@ def run(
             "specVersion": int(substrate.runtime_version) if substrate.runtime_version is not None else 0,
             "palletCount": len(pallet_names),
             "contractsPresent": has_contracts,
+            "revivePresent": "Revive" in pallet_names,
         }
         if liveness:
             first = substrate.get_block_number(substrate.get_chain_head())
@@ -72,7 +90,7 @@ def run(
         stalled = liveness and not report["liveness"]["producing"]
         raise typer.Exit(code=1 if stalled else 0)
     table = Table(title="pdk doctor — Portaldot node health", show_header=False)
-    table.add_row("Endpoint", node)
+    table.add_row("Endpoint", resolve_node_url(node))
     # `substrate.chain` is the node's self-reported display name via the
     # system_chain RPC — free text set in whatever chain spec the node
     # operator configured, with no identifier-syntax constraint at all
@@ -84,17 +102,8 @@ def run(
     table.add_row("Runtime version", escape(strip_control_chars(str(substrate.runtime_version))))
     table.add_row("Pallets", str(len(pallet_names)))
 
-    has_contracts = "Contracts" in pallet_names
-    if has_contracts:
-        table.add_row(
-            "Contracts pallet",
-            "present — node v2.0.0 ships contracts API v5, which supports "
-            "[bold]ink! 3.x only[/bold] (ink! 4.x+ will not deploy)",
-        )
-    else:
-        table.add_row("Contracts pallet", "not found — use native pallets, not ink!")
-
-    table.add_row("Explorer", EXPLORER_URL)
+    table.add_row("Contracts", contracts_note(spec_name, pallet_names))
+    table.add_row("Explorer", EXPLORERS.get(spec_name, EXPLORER_URL))
     # AI status row - lets users see at a glance whether AI auto-on will trigger
     # on debug/explain/simulate/report. Computed locally; never hits the network.
     from pdk.core.ai import ai_status

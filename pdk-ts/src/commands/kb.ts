@@ -143,7 +143,10 @@ function reportList(kb: ReturnType<typeof loadKb>, opts: KbOptions): void {
 function reportSummary(kb: ReturnType<typeof loadKb>, index: Record<string, string>, opts: KbOptions): void {
   const indexEntries = Object.keys(index).length;
   const kbEntries = kb.size;
-  const coverage = indexEntries > 0 ? ((kbEntries / indexEntries) * 100).toFixed(1) : '0.0';
+  // Share of index codes with a curated fix. Not kb/index: the KB also holds
+  // portaldot-v3 entries absent from this index, which would exceed 100%.
+  const covered = Object.values(index).filter((name) => kb.has(name.toLowerCase())).length;
+  const coverage = indexEntries > 0 ? ((covered / indexEntries) * 100).toFixed(1) : '0.0';
 
   if (opts.json) {
     const drift = indexDrift();
