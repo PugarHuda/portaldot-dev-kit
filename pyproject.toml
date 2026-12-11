@@ -1,6 +1,6 @@
 [project]
 name = "portaldot-pdk"
-version = "0.2.0"
+version = "0.3.0"
 description = "Portaldot Dev Kit — Python CLI that decodes failed Portaldot transactions into named errors and fix steps. See also `pdk-ts`, the TypeScript companion with the same command surface."
 readme = "README.md"
 requires-python = ">=3.11"
