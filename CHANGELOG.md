@@ -51,7 +51,7 @@ here for repo-level chronology.
   `@polkadot/api` chain queries, shared KB parser reads Python's
   `error_fixes.yaml`. `doctor` verified against `wss://rpc.polkadot.io`.
 
-## [Unreleased]
+## [0.3.0] — 2026-12-11
 
 Portaldot V3 support. Mainnet still runs `portaldot-1002` (V13 metadata);
 the V3 testnet runs `portaldot-v3` 3003 (V14, pallet-revive/EVM). pdk now

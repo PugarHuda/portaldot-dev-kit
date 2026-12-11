@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.0-alpha.8 — 2026-12-11
+
+Portaldot V3 support, in step with pdk 0.3.0.
+
+### Added
+- `--node mainnet | testnet | local` aliases (same table as Python's `NETWORKS`).
+- `doctor` reports pallet-revive (Solidity via the EVM RPC, chain ID 420420777,
+  `map_account` first) on V3, and pallet-contracts / ink! 3.x on mainnet.
+  `--json` gains `revivePresent`.
+- The shared KB gains 101 V3 fixes, including all 58 `revive.*` errors.
+
+### Fixed
+- `explain --module/--error --node` resolved against the 1002 offline index
+  even for another chain; on portaldot-v3 47 codes name a different error.
+  With `--node`, the node's metadata now wins.
+- `kb` coverage is index codes with a fix (could exceed 100% before).
+
 ## 0.2.0-alpha.7 — 2026-07-12
 
 The opportunity-backlog pass. Headline: **`assets` — the signing tier's
