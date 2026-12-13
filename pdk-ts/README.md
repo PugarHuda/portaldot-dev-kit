@@ -4,7 +4,7 @@
 [![CI](https://github.com/PugarHuda/portaldot-dev-kit/actions/workflows/pdk-ts.yml/badge.svg)](https://github.com/PugarHuda/portaldot-dev-kit/actions/workflows/pdk-ts.yml)
 [![Docker](https://github.com/PugarHuda/portaldot-dev-kit/actions/workflows/docker.yml/badge.svg)](https://github.com/PugarHuda/portaldot-dev-kit/actions/workflows/docker.yml)
 
-Status: **v0.2.0-alpha.7** — 17 commands, covering every chain / FailLens / signing command Python pdk has (`doctor`, `accounts`, `pallets`, `storage`, `keys`, `explain`, `debug`, `report`, `simulate`, `send`, `fund`, `seed`, `watch`, `diagnose`, `examples`, `kb`, `version`), plus `assets` (create/mint/transfer) and the metadata-driven `call` composer. (Python-only `up` (node lifecycle) and `ai-setup` are out of scope for the companion.)
+Status: **v0.2.0-alpha.8** — 17 commands, covering every chain / FailLens / signing command Python pdk has (`doctor`, `accounts`, `pallets`, `storage`, `keys`, `explain`, `debug`, `report`, `simulate`, `send`, `fund`, `seed`, `watch`, `diagnose`, `examples`, `kb`, `version`), plus `assets` (create/mint/transfer) and the metadata-driven `call` composer. (Python-only `up` (node lifecycle) and `ai-setup` are out of scope for the companion.)
 
 pdk-ts is the TypeScript companion CLI to the Python
 [`portaldot-pdk`](https://pypi.org/project/portaldot-pdk/). Same commands,
