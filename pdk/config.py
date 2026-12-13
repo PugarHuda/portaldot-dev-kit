@@ -16,19 +16,26 @@ NODE_BINARY = "portaldot_dev"
 EXPLORER_URL = "https://portalscan.portaldot.io"
 
 # `--node` accepts these aliases in place of a URL (resolved in chain.connect).
-# Endpoints from the Portaldot Discord announcements (#dev-announcement, Oct 2026).
+# mainnet = Mainnet V3.0 (live 2026-10-16), the endpoint iBridge itself uses
+# (bridge-api.portaldot.dev/api/config `portaldot_ws_url`). legacy = the
+# pre-V3 chain that wss://mainnet.portaldot.io and portalscan still serve.
 NETWORKS = {
     "local": DEFAULT_NODE_URL,
-    "mainnet": "wss://mainnet.portaldot.io",       # runtime portaldot-1002
-    "testnet": "wss://test-node-v3.portaldot.dev",  # runtime portaldot-v3 (Revive/EVM)
+    "mainnet": "wss://live-v3-node.portaldot.dev",  # portaldot-v3 3001 (Revive/EVM)
+    "testnet": "wss://test-node-v3.portaldot.dev",  # portaldot-v3 3003
+    "legacy": "wss://mainnet.portaldot.io",         # portaldot 1002
 }
 
-# Explorer per runtime spec name; anything unknown falls back to EXPLORER_URL.
+# Explorer per chain name (system_chain); unknown chains fall back to EXPLORER_URL.
+# Keyed by chain, not spec: mainnet and testnet share spec name portaldot-v3.
 EXPLORERS = {
-    "portaldot": EXPLORER_URL,
-    "portaldot-v3": "https://node-console.portaldot.dev",
+    "PortaldotV3 Live": "https://scanner-live-v3.portaldot.dev",
+    "PortaldotV3 Test": "https://node-console.portaldot.dev",
+    "Portaldot Mainnet": EXPLORER_URL,
 }
 
-# Public EVM JSON-RPC for the V3 runtime (pallet-revive). Chain ID 420420777.
+# Public EVM JSON-RPC of the V3 TESTNET (pallet-revive). The mainnet EVM RPC
+# isn't published yet, so doctor only names this one on the testnet.
 V3_EVM_RPC = "https://test-evm-rpc-v3.portaldot.dev"
 V3_EVM_CHAIN_ID = 420420777
+V3_TESTNET_CHAIN = "PortaldotV3 Test"

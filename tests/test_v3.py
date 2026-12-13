@@ -14,7 +14,8 @@ def _sub(version: int, records=()):
 
 def test_aliases_resolve_and_urls_pass_through() -> None:
     assert resolve_node_url("testnet") == "wss://test-node-v3.portaldot.dev"
-    assert resolve_node_url(" MAINNET ") == "wss://mainnet.portaldot.io"
+    assert resolve_node_url(" MAINNET ") == "wss://live-v3-node.portaldot.dev"
+    assert resolve_node_url("legacy") == "wss://mainnet.portaldot.io"
     assert resolve_node_url("ws://10.0.0.1:9944") == "ws://10.0.0.1:9944"
 
 
@@ -35,8 +36,10 @@ def test_v14_events_use_stock_decoder_and_keep_extrinsic_index() -> None:
 
 
 def test_contracts_note_follows_the_runtime() -> None:
-    assert "Solidity" in contracts_note("portaldot-v3", ["Contracts", "Revive"])
-    assert "ink! 3.x" in contracts_note("portaldot", ["Contracts"])
+    assert "420420777" in contracts_note("PortaldotV3 Test", ["Contracts", "Revive"])
+    mainnet = contracts_note("PortaldotV3 Live", ["Contracts", "Revive"])
+    assert "Solidity" in mainnet and "420420777" not in mainnet  # testnet RPC must not leak to mainnet
+    assert "ink! 3.x" in contracts_note("Portaldot Mainnet", ["Contracts"])
     assert "none" in contracts_note("x", ["Balances"])
 
 

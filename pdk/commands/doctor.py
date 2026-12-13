@@ -10,19 +10,24 @@ from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
 
-from pdk.config import DEFAULT_NODE_URL, EXPLORER_URL, EXPLORERS, V3_EVM_CHAIN_ID, V3_EVM_RPC
+from pdk.config import DEFAULT_NODE_URL, EXPLORER_URL, EXPLORERS, V3_EVM_CHAIN_ID, V3_EVM_RPC, V3_TESTNET_CHAIN
 from pdk.core.chain import connect, resolve_node_url
 from pdk.core.decoder import strip_control_chars
 
 console = Console()
 
 
-def contracts_note(spec_name: str, pallet_names: list[str]) -> str:
+def contracts_note(chain: str, pallet_names: list[str]) -> str:
     """What a builder can deploy on this runtime, in one line."""
     if "Revive" in pallet_names:
+        rpc = (
+            f"the EVM RPC {V3_EVM_RPC} (chain ID {V3_EVM_CHAIN_ID})"
+            if chain == V3_TESTNET_CHAIN
+            else "the chain's EVM RPC"
+        )
         return (
-            "pallet-revive (PolkaVM) — deploy [bold]Solidity[/bold] with Hardhat/Remix via the EVM RPC "
-            f"{V3_EVM_RPC} (chain ID {V3_EVM_CHAIN_ID}); call [bold]revive.map_account[/bold] once first"
+            f"pallet-revive (PolkaVM) — deploy [bold]Solidity[/bold] with Hardhat/Remix via {rpc}; "
+            "call [bold]revive.map_account[/bold] once first"
         )
     if "Contracts" in pallet_names:
         return (
@@ -102,8 +107,9 @@ def run(
     table.add_row("Runtime version", escape(strip_control_chars(str(substrate.runtime_version))))
     table.add_row("Pallets", str(len(pallet_names)))
 
-    table.add_row("Contracts", contracts_note(spec_name, pallet_names))
-    table.add_row("Explorer", EXPLORERS.get(spec_name, EXPLORER_URL))
+    chain = str(substrate.chain or "")
+    table.add_row("Contracts", contracts_note(chain, pallet_names))
+    table.add_row("Explorer", EXPLORERS.get(chain, EXPLORER_URL))
     # AI status row - lets users see at a glance whether AI auto-on will trigger
     # on debug/explain/simulate/report. Computed locally; never hits the network.
     from pdk.core.ai import ai_status

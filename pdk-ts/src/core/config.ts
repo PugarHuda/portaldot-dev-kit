@@ -16,8 +16,9 @@ export const DEFAULT_NODE = 'ws://127.0.0.1:9944';
 /** `--node` aliases, same table as pdk (Python) `pdk/config.py:NETWORKS`. */
 export const NETWORKS: Record<string, string> = {
   local: DEFAULT_NODE,
-  mainnet: 'wss://mainnet.portaldot.io', // runtime portaldot-1002
-  testnet: 'wss://test-node-v3.portaldot.dev', // runtime portaldot-v3 (Revive/EVM)
+  mainnet: 'wss://live-v3-node.portaldot.dev', // Mainnet V3.0, portaldot-v3 3001 (the endpoint iBridge uses)
+  testnet: 'wss://test-node-v3.portaldot.dev', // portaldot-v3 3003
+  legacy: 'wss://mainnet.portaldot.io', // pre-V3 chain, portaldot 1002
 };
 
 export function resolveNode(cliOverride?: string): string {
@@ -51,4 +52,4 @@ export function validateNodeUrl(url: string): void {
   }
 }
 
-export const VERSION = '0.2.0-alpha.8';
+export const VERSION = '0.2.0-alpha.9';
