@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0-alpha.8 — 2026-12-11
+## 0.2.0-alpha.8 — 2026-12-13
 
 Portaldot V3 support, in step with pdk 0.3.0.
 
