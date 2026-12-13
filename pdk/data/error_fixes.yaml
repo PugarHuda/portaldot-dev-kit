@@ -1085,20 +1085,19 @@ vesting.AmountLow:
     - "Increase the transferred amount to at least `MinVestedTransfer`."
 
 # ============================================================================
-# portaldot-v3 runtime (spec 3003, the V3 testnet since Oct 2026).
-# Every key below is VERIFIED against the live portaldot-v3-3003 metadata
-# (wss://test-node-v3.portaldot.dev). These pallets/errors do not exist on
-# mainnet portaldot-1002; FailLens resolves them by name, so they apply
-# wherever the runtime emits them.
+# portaldot-v3 runtime: Mainnet V3.0 (spec 3001, wss://live-v3-node.portaldot.dev,
+# live since 2026-10-16) and the V3 testnet (spec 3003). Both expose the identical
+# 678-error index. Every key below is VERIFIED against that live metadata.
+# These pallets/errors do not exist on the legacy portaldot-1002 chain.
 # ============================================================================
 
 # --- revive (pallet-revive: Solidity / PolkaVM contracts) -------------------
 revive.AccountUnmapped:
   summary: "Your Substrate account has no EVM address mapping yet, so pallet-revive refuses to act for it."
   steps:
-    - "Submit `revive.map_account()` once from this account (Polkadot.js or node-console.portaldot.dev → Developer → Extrinsics)."
+    - "Submit `revive.map_account()` once from this account (Polkadot.js Apps → Developer → Extrinsics)."
     - "Then fund and use the MAPPED H160: get it via Developer → Runtime calls → reviveApi → accountId. It is NOT the address the same key has on Ethereum/BSC."
-    - "From the CLI: `pdk call Revive map_account --from <your key URI> --node testnet` (add `--dry-run` first to see the fee)."
+    - "From the CLI: `pdk call Revive map_account --from <your key URI> --node mainnet` (or `--node testnet`) (add `--dry-run` first to see the fee)."
 
 revive.AccountAlreadyMapped:
   summary: "This account is already mapped to an EVM address; mapping it again is not needed."
@@ -1114,8 +1113,8 @@ revive.AutoMappingEnabled:
 revive.StorageDepositNotEnoughFunds:
   summary: "The deployer can't cover the storage deposit the contract code and state need."
   steps:
-    - "Fund the deployer with more tPOT: ask in #tpot-faucet or open a ticket on the Portaldot Discord."
-    - "Deposits were cut to 20% on testnet (Dec 2026): a ~4 KB contract now needs ~72 tPOT, not ~359."
+    - "Fund the deployer with more POT: on mainnet bridge it from BSC at bridge.portaldot.dev; on testnet ask in #tpot-faucet."
+    - "Deposits were cut to 20% on testnet (Dec 2026): a ~4 KB contract now needs ~72 tPOT, not ~359. Mainnet gets the same cut if testnet feedback is good."
     - "Deploying the exact same code again only charges the base deposit, so a fresh code hash costs more than a redeploy."
 
 revive.StorageDepositLimitExhausted:
@@ -1213,12 +1212,12 @@ revive.PendingDepositCleanup:
 revive.TransferFailed:
   summary: "A value transfer inside the contract call failed, usually from too little free balance."
   steps:
-    - "Fund the sender (or the contract) with more tPOT, keeping the existential deposit in mind."
+    - "Fund the sender (or the contract) with more POT, keeping the existential deposit in mind."
 
 revive.BalanceConversionFailed:
   summary: "A U256 value couldn't be converted to a native balance; it's too large."
   steps:
-    - "Check `msg.value` and the amounts: tPOT has 14 decimals natively, while EVM tools assume 18."
+    - "Check `msg.value` and the amounts: POT has 14 decimals natively, while EVM tools assume 18."
 
 revive.ValueTooLarge:
   summary: "An event or storage item is bigger than the runtime's size limit."
@@ -1399,7 +1398,7 @@ revive.StorageRefundLocked:
 contracts.StorageDepositNotEnoughFunds:
   summary: "The caller can't pay the storage deposit the contract needs."
   steps:
-    - "Fund the account with more tPOT (#tpot-faucet or a Discord ticket). Deposits are 20% of their old level on testnet."
+    - "Fund the account with more POT (mainnet: bridge from BSC at bridge.portaldot.dev; testnet: #tpot-faucet). Deposits are 20% of their old level on testnet."
 
 contracts.StorageDepositLimitExhausted:
   summary: "The contract created more storage than your deposit limit allows."
@@ -1493,9 +1492,9 @@ assets.NoAccount:
     - "Transfer or mint some of the asset to the account first (or `touch` it)."
 
 assets.UnavailableConsumer:
-  summary: "The account can't hold this asset: it needs a native tPOT balance (a provider) first."
+  summary: "The account can't hold this asset: it needs a native POT balance (a provider) first."
   steps:
-    - "Send the account at least the existential deposit in tPOT, then retry."
+    - "Send the account at least the existential deposit in POT, then retry."
     - "Or mark the asset `is_sufficient` (needs root) so holders don't need native balance."
 
 assets.AlreadyExists:

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0-alpha.9 — 2026-12-13
+
+alpha.8 was tagged but never reached npm (expired publish token); this release
+supersedes it and includes its changes.
+
+### Fixed
+- `--node mainnet` now resolves to Mainnet V3.0 (`wss://live-v3-node.portaldot.dev`,
+  `portaldot-v3` 3001), not the legacy 1002 chain, which moves to `--node legacy`.
+- `doctor` names the testnet EVM RPC only on the testnet.
+
 ## 0.2.0-alpha.8 — 2026-12-13
 
 Portaldot V3 support, in step with pdk 0.3.0.

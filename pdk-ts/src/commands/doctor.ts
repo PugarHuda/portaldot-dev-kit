@@ -100,7 +100,14 @@ export function renderText(r: DoctorReport): string {
       'Contracts',
       r.revivePresent
         ? pc.green('pallet-revive') +
-          pc.dim(' — deploy Solidity via EVM RPC https://test-evm-rpc-v3.portaldot.dev (chain ID 420420777); call revive.map_account once first')
+          pc.dim(
+            ` — deploy Solidity via ${
+              // Only the testnet's EVM RPC is published; never point mainnet users at it.
+              r.chain === 'PortaldotV3 Test'
+                ? 'EVM RPC https://test-evm-rpc-v3.portaldot.dev (chain ID 420420777)'
+                : "the chain's EVM RPC"
+            }; call revive.map_account once first`,
+          )
         : r.contractsPresent
           ? pc.green('pallet-contracts') + pc.dim(' — API v5, ink! 3.x only')
           : pc.yellow('none') + pc.dim(' — use native pallets'),

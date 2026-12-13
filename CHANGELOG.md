@@ -51,6 +51,21 @@ here for repo-level chronology.
   `@polkadot/api` chain queries, shared KB parser reads Python's
   `error_fixes.yaml`. `doctor` verified against `wss://rpc.polkadot.io`.
 
+## [0.3.1] — 2026-12-13
+
+### Fixed
+- **`--node mainnet` pointed at the legacy chain.** `wss://mainnet.portaldot.io`
+  (and portalscan) still serve the pre-V3 `portaldot` 1002 chain. Mainnet V3.0,
+  live since 2026-10-16, is `wss://live-v3-node.portaldot.dev` (`portaldot-v3`
+  3001), the endpoint iBridge itself uses. `mainnet` now resolves there; the old
+  chain moves to `--node legacy`. Both CLIs.
+- `doctor` picks the explorer per chain (scanner-live-v3 for mainnet,
+  node-console for testnet, portalscan for legacy), and only names the testnet
+  EVM RPC on the testnet, since no mainnet EVM RPC is published yet.
+- V3 KB fixes no longer assume testnet: funding steps cover mainnet (bridge POT
+  from BSC) as well as the faucet. Mainnet V3's error index is identical to the
+  testnet's (678 errors), so all 101 V3 fixes apply on mainnet.
+
 ## [0.3.0] — 2026-12-13
 
 Portaldot V3 support. Mainnet still runs `portaldot-1002` (V13 metadata);
