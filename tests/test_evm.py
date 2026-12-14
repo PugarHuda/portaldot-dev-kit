@@ -133,3 +133,21 @@ def test_preflight_value_over_balance_is_insufficient(monkeypatch) -> None:
     err = evm.RpcError("eth_estimateGas", {"code": -32000, "message": "insufficient funds for gas * price + value"})
     monkeypatch.setattr(evm, "rpc", _fake({"eth_gasPrice": "0x1", "eth_getBalance": "0x0", "eth_estimateGas": err}))
     assert evm.preflight("u", "0x" + "11" * 20, "0x", value=5).verdict == "insufficient"
+
+
+# --- pdk debug --broadcast (Foundry run-latest.json) ---
+
+def test_broadcast_classifies_ok_reverted_unmined_and_names_errors_from_out(tmp_path) -> None:
+    run_dir = tmp_path / "broadcast" / "D.s.sol" / "420420777"
+    run_dir.mkdir(parents=True)
+    (run_dir / "run-latest.json").write_text(json.dumps({
+        "transactions": [{"hash": "0xAA", "transactionType": "CALL"}, {"hash": "0xbb", "transactionType": "CALL"},
+                         {"hash": "0xcc", "transactionType": "CREATE", "contractName": "Hub"}],
+        "receipts": [{"transactionHash": "0xaa", "status": "0x1"}, {"transactionHash": "0xBB", "status": "0x0"}],
+    }))
+    out = tmp_path / "out" / "Hub.sol"
+    out.mkdir(parents=True)
+    (out / "Hub.json").write_text(json.dumps({"abi": [{"type": "error", "name": "Closed", "inputs": []}]}))
+    (tmp_path / "out" / "notes.json").write_text('{"not": "an artifact"}')
+    assert [t["status"] for t in evm.broadcast_txs(str(tmp_path / "broadcast"))] == ["ok", "reverted", "unmined"]
+    assert evm.project_selectors(str(run_dir / "run-latest.json")) == {"0x1cdde67b": "Closed()"}

@@ -14,6 +14,10 @@ here for repo-level chronology.
   pool will demand. It predicts a revert with its decoded name, or the opaque `1010` before it happens.
   `--json`, `--exit-code`, `--abi`, `--value`, `--data` (constructor args or calldata).
 - MCP tool **`simulate_evm`**, same preflight for AI agents.
+- **`pdk debug --broadcast <run-latest.json | broadcast/>`**: decodes every failed tx of a
+  `forge script` run. Reverts are traced, with error names taken from the project's `out/`
+  (works `--offline`). Txs with no receipt are reported as pool drops (the 1010 case).
+  `--json` / `--exit-code` for CI.
 - `evm.RpcError` keeps JSON-RPC `error.data`, so callers get the revert bytes.
 
 ### Changed

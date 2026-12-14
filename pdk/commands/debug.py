@@ -39,6 +39,7 @@ def run(
     rpc: str = typer.Option(V3_EVM_RPC, "--rpc", help="EVM JSON-RPC used with --evm (default: the V3 testnet)."),
     abi: str = typer.Option(None, "--abi", help="ABI or Foundry/Hardhat artifact JSON, to name your own custom errors offline."),
     offline: bool = typer.Option(False, "--offline", help="With --evm: don't query the public signature database."),
+    broadcast: str = typer.Option(None, "--broadcast", help="Foundry run-latest.json (or a broadcast/ folder): decode every failed tx of a `forge script` run."),
 ) -> None:
     """Diagnose a failed Portaldot transaction.
 
@@ -48,6 +49,9 @@ def run(
     With `--json --exit-code`, pdk becomes a CI citizen: pipe a tx hash in, gate
     the build on the result.
     """
+    if broadcast:
+        _debug_broadcast(broadcast, rpc, abi, offline, json_out, exit_code)
+        return
     if not (demo or watch) and not tx_hash:
         raise _fail(json_out, "Provide a transaction hash, or use --demo / --watch.")
 
@@ -156,6 +160,46 @@ def _debug_evm(tx_hash: str, rpc_url: str, abi: str | None, offline: bool, json_
             lines.append(f"\n[dim]No curated fix. Ask the community (bounty optional):[/dim] {escape(hub)}")
         console.print(Panel("\n".join(lines), title=f"FailLens · EVM tx {tx_hash[:10]}…", border_style="red"))
     if exit_code and not d.success:
+        raise typer.Exit(code=2)
+
+
+def _debug_broadcast(path: str, rpc_url: str, abi: str | None, offline: bool, json_out: bool, exit_code: bool) -> None:
+    from pdk.core import evm
+
+    try:
+        txs = evm.broadcast_txs(path)
+    except (OSError, ValueError) as exc:
+        raise _fail(json_out, f"Cannot read Foundry broadcast {path}", detail=str(exc),
+                    hint="Point --broadcast at broadcast/<Script>.s.sol/<chainId>/run-latest.json or the broadcast/ folder.")
+    known = evm.project_selectors(path)
+    if abi:
+        known.update(evm.selectors_from_abi(abi))
+    bad = [t for t in txs if t["status"] != "ok"]
+    for t in bad:
+        if t["status"] == "reverted":
+            try:
+                d = evm.diagnose(rpc_url, t["hash"], offline=offline, known=known)
+                if d:
+                    t.update(function=d.function or t["function"], error=d.error or d.trace_error, reason=d.reason)
+            except Exception as exc:  # noqa: BLE001 — keep going: one bad trace shouldn't hide the rest
+                t["error"] = f"trace failed: {exc}"
+        else:
+            t["error"] = "never mined: the pool dropped it (on revive usually 1010: balance < gas × price)"
+    if json_out:
+        typer.echo(jsonlib.dumps({"total": len(txs), "failed": len(bad), "txs": txs}))
+    else:
+        console.print(f"[bold]{len(txs)}[/bold] tx in the broadcast, "
+                      f"{'[green]all succeeded[/green]' if not bad else f'[red]{len(bad)} failed[/red]'}.")
+        for t in bad:
+            what = t.get("function") or (f"deploy {t['contract']}" if t["type"] == "CREATE" else t["contract"]) or "tx"
+            console.print(f"\n[red]✗[/red] {escape(str(what))}  [dim]{escape(str(t['hash']))}[/dim]")
+            console.print(f"  [red]{escape(str(t.get('error')))}[/red]")
+            if t.get("reason") and t["reason"] != t.get("error"):
+                console.print(f"  {escape(t['reason'])}")
+            hint = (f"pdk debug {t['hash']} --evm" if t["status"] == "reverted"
+                    else "pdk simulate --deploy/--call … --from <sender>  (checks the balance first)")
+            console.print(f"  [dim]next:[/dim] {escape(hint)}")
+    if exit_code and bad:
         raise typer.Exit(code=2)
 
 
