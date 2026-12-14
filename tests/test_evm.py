@@ -82,3 +82,54 @@ def test_hub_fixes_sorted_by_upvotes(monkeypatch) -> None:
 def test_abi_decode_roundtrip() -> None:
     row = _fix_row("0x" + "ab" * 20, 3, 7, "revive.X", "a fix")
     assert evm.abi_decode(["address", "uint32", "uint256", "string", "string"], row) == ["0x" + "ab" * 20, 3, 7, "revive.X", "a fix"]
+
+
+# --- pdk simulate --deploy / --call (preflight) ---
+
+def _fake(replies: dict):
+    def f(_u, m, _p):
+        r = replies[m]
+        if isinstance(r, Exception):
+            raise r
+        return r
+    return f
+
+
+def test_funding_verdict_thresholds() -> None:
+    assert evm.funding_verdict(100, 10, 999) == "insufficient"
+    assert evm.funding_verdict(100, 10, 1000) == "tight"
+    assert evm.funding_verdict(100, 10, 1300) == "ok"
+    assert evm.funding_verdict(100, 10, 1299, value=1) == "tight"
+
+
+def test_load_bytecode_artifact_and_hex(tmp_path) -> None:
+    a = tmp_path / "A.json"
+    a.write_text(json.dumps({"bytecode": {"object": "0x6000"}, "abi": []}))
+    h = tmp_path / "a.hex"
+    h.write_text("6000\n")
+    assert evm.load_bytecode(str(a)) == evm.load_bytecode(str(h)) == "0x6000"
+    (tmp_path / "bad.json").write_text("{}")
+    try:
+        evm.load_bytecode(str(tmp_path / "bad.json"))
+        raise AssertionError("expected ValueError")
+    except ValueError:
+        pass
+
+
+def test_preflight_catches_the_1010_the_pool_would_hide(monkeypatch) -> None:
+    monkeypatch.setattr(evm, "rpc", _fake({"eth_gasPrice": "0xa", "eth_getBalance": hex(500), "eth_estimateGas": hex(100)}))
+    p = evm.preflight("u", "0x" + "11" * 20, "0x6000")
+    assert (p.verdict, p.cost) == ("insufficient", 1000)
+
+
+def test_preflight_names_a_revert_from_the_known_abi(monkeypatch) -> None:
+    err = evm.RpcError("eth_estimateGas", {"code": 3, "message": "execution reverted", "data": "0x1cdde67b"})
+    monkeypatch.setattr(evm, "rpc", _fake({"eth_gasPrice": "0x1", "eth_getBalance": "0x0", "eth_estimateGas": err}))
+    p = evm.preflight("u", "0x" + "11" * 20, "0x", to="0x" + "22" * 20, known={"0x1cdde67b": "Closed()"}, offline=True)
+    assert (p.verdict, p.error, p.gas) == ("revert", "Closed()", None)
+
+
+def test_preflight_value_over_balance_is_insufficient(monkeypatch) -> None:
+    err = evm.RpcError("eth_estimateGas", {"code": -32000, "message": "insufficient funds for gas * price + value"})
+    monkeypatch.setattr(evm, "rpc", _fake({"eth_gasPrice": "0x1", "eth_getBalance": "0x0", "eth_estimateGas": err}))
+    assert evm.preflight("u", "0x" + "11" * 20, "0x", value=5).verdict == "insufficient"

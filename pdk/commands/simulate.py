@@ -7,6 +7,8 @@ balance — no transaction is submitted.
 
 from __future__ import annotations
 
+import re
+
 import typer
 from rich.console import Console
 from rich.markup import escape
@@ -14,7 +16,7 @@ from rich.panel import Panel
 from rich.table import Table
 from substrateinterface import Keypair
 
-from pdk.config import DEFAULT_NODE_URL
+from pdk.config import DEFAULT_NODE_URL, V3_EVM_RPC
 from pdk.core.chain import POT_DECIMALS, connect, free_balance, pot_to_plancks
 from pdk.core.decoder import strip_control_chars
 
@@ -53,8 +55,25 @@ def run(
     node: str = typer.Option(DEFAULT_NODE_URL, "--node", help="Portaldot node WS endpoint."),
     ai: bool = typer.Option(False, "--ai", help="Force the AI fee breakdown even when no key is set (prints the setup hint)."),
     no_ai: bool = typer.Option(False, "--no-ai", help="Skip the AI fee breakdown even if PDK_AI_KEY is set."),
+    deploy: str = typer.Option(None, "--deploy", help="V3 EVM: dry-run deploying this artifact (Foundry/Hardhat JSON or hex file)."),
+    call: str = typer.Option(None, "--call", help="V3 EVM: dry-run a call to this contract address (with --data)."),
+    data: str = typer.Option("", "--data", help="Calldata for --call, or ABI-encoded constructor args appended to --deploy."),
+    value: str = typer.Option("0", "--value", help="POT sent with the EVM tx (msg.value)."),
+    sender: str = typer.Option(None, "--from", help="EVM sender address (0x…) whose balance pays the gas."),
+    rpc_url: str = typer.Option(V3_EVM_RPC, "--rpc", help="Portaldot V3 eth-rpc endpoint."),
+    abi: str = typer.Option(None, "--abi", help="ABI/artifact to name custom errors (defaults to the --deploy artifact)."),
+    as_json: bool = typer.Option(False, "--json", help="EVM mode: print the prediction as JSON."),
+    exit_code: bool = typer.Option(False, "--exit-code", help="EVM mode: exit 2 when the tx is predicted to fail."),
 ) -> None:
-    """Estimate a transfer's POT fee and whether it would succeed — without sending it."""
+    """Estimate a transfer's POT fee and whether it would succeed — without sending it.
+
+    With --deploy or --call it dry-runs a Solidity tx on Portaldot V3 instead: gas, cost,
+    a decoded revert, and whether the sender can pay (the pool's opaque 1010 otherwise).
+    """
+    if deploy or call:
+        _simulate_evm(deploy=deploy, call=call, data=data, value=value, sender=sender, rpc_url=rpc_url,
+                      abi=abi, as_json=as_json, exit_code=exit_code)
+        return
     if amount < 0:
         console.print("[red]Amount must be non-negative.[/red]")
         raise typer.Exit(code=1)
@@ -147,3 +166,82 @@ def _ai_fee_breakdown(*, amount: float, fee: float, weight, explicit: bool) -> N
     # chain-adjacent render site this sweep covered.
     console.print(Panel(escape(strip_control_chars(text)), title="AI-suggested fee breakdown - UNVERIFIED",
                         border_style="yellow"))
+
+
+def _simulate_evm(*, deploy, call, data, value, sender, rpc_url, abi, as_json, exit_code) -> None:
+    import json
+    from decimal import Decimal, InvalidOperation
+
+    from pdk.core import evm
+
+    def fail(msg: str) -> None:
+        console.print(f"[red]{msg}[/red]")
+        raise typer.Exit(code=1)
+
+    if deploy and call:
+        fail("Use --deploy or --call, not both.")
+    if not sender or not re.fullmatch(r"0x[0-9a-fA-F]{40}", sender):
+        fail("--from needs the sender's EVM address (0x + 40 hex): its balance decides the 1010 check.")
+    if call and not re.fullmatch(r"0x[0-9a-fA-F]{40}", call):
+        fail("--call needs a contract address (0x + 40 hex).")
+    if data and not re.fullmatch(r"(0x)?([0-9a-fA-F]{2})*", data):
+        fail("--data must be hex.")
+    try:
+        wei = int(Decimal(value) * 10**evm.EVM_DECIMALS)
+    except InvalidOperation:
+        fail(f"--value must be a number of POT, got {value!r}.")
+    if wei < 0:
+        fail("--value must be non-negative.")
+    extra = data.removeprefix("0x")
+    try:
+        payload = (evm.load_bytecode(deploy) + extra) if deploy else "0x" + extra
+        known = evm.selectors_from_abi(abi or deploy) if (abi or deploy) else {}
+    except (OSError, ValueError) as exc:
+        fail(str(exc))
+    try:
+        p = evm.preflight(rpc_url, sender, payload, to=call, value=wei, known=known)
+    except Exception as exc:  # noqa: BLE001 — network / RPC down
+        fail(f"Could not reach the eth-rpc at {rpc_url}: {exc}")
+
+    unit = 10**evm.EVM_DECIMALS
+    fails = p.verdict in ("insufficient", "revert", "error")
+    if as_json:
+        print(json.dumps({
+            "mode": "deploy" if deploy else "call", "from": p.sender, "to": p.to, "verdict": p.verdict,
+            "willFail": fails, "gas": p.gas, "gasPrice": p.price, "costPot": p.cost / unit if p.cost is not None else None,
+            "balancePot": p.balance / unit, "valuePot": p.value / unit, "error": p.error, "reason": p.reason,
+            "rawRevert": p.raw_revert, "rpcError": p.rpc_error,
+            "kbKey": "txpool.InvalidTransaction" if p.verdict == "insufficient" else None,
+        }))
+    else:
+        t = Table(title=f"pdk simulate --{'deploy' if deploy else 'call'} — V3 EVM preview (not submitted)", show_header=False)
+        t.add_row("From", p.sender)
+        t.add_row("To", p.to or "(new contract)")
+        if p.value:
+            t.add_row("Value", f"{p.value / unit:,.6f} POT")
+        t.add_row("Sender balance", f"{p.balance / unit:,.6f} POT")
+        if p.cost is not None:
+            t.add_row("Estimated gas", f"{p.gas:,} × {p.price} wei")
+            t.add_row("Estimated cost", f"{p.cost / unit:,.6f} POT")
+        verdicts = {
+            "ok": "[green]likely SUCCEED[/green]",
+            "tight": f"[yellow]likely SUCCEED, but under {evm.HEADROOM:.0%} headroom — a gas-price tick can flip it to 1010[/yellow]",
+            "insufficient": "[red]would FAIL — the pool rejects it as 1010 Invalid Transaction (balance < gas × price + value)[/red]",
+            "revert": f"[red]would REVERT — {escape(p.error or 'no revert data')}[/red]",
+            "error": f"[red]rejected by the node — {escape(p.rpc_error or '')}[/red]",
+        }
+        t.add_row("Prediction", verdicts[p.verdict])
+        console.print(t)
+        if p.reason and p.reason != p.error:
+            console.print(f"[dim]reason:[/dim] {escape(p.reason)}")
+        if p.verdict == "insufficient":
+            if p.cost is not None:
+                need = (p.cost * evm.HEADROOM + p.value - p.balance) / unit
+                console.print(f"Top up ~{need:,.4f} POT.")
+            console.print("See [bold]pdk explain txpool.InvalidTransaction[/bold].")
+        if deploy and p.cost is not None:
+            console.print("[dim]Code is stored once per hash: redeploying identical bytecode skips the code deposit, "
+                          "so a fresh build costs more than a redeploy.[/dim]")
+        console.print("[dim]Nothing was submitted (eth_estimateGas dry-run + balance check).[/dim]")
+    if exit_code and fails:
+        raise typer.Exit(code=2)
