@@ -10,7 +10,8 @@ const CHAIN = defineChain({
   nativeCurrency: { name: "tPOT", symbol: "tPOT", decimals: 18 },
   rpcUrls: { default: { http: ["https://test-evm-rpc-v3.portaldot.dev"] } },
 });
-const ADDRESS = process.env.NEXT_PUBLIC_HUB_ADDRESS;
+// V3 testnet deployment (2026-12-14); override per environment.
+const ADDRESS = process.env.NEXT_PUBLIC_HUB_ADDRESS || "0xfDdf91c7a52Eb4dc47cB1D142b4b2a81ab8ae22e";
 const pub = createPublicClient({ chain: CHAIN, transport: http() });
 
 async function loadAll() {
