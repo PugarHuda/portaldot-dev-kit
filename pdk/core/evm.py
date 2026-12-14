@@ -103,11 +103,33 @@ def _abi_type(inp: dict) -> str:
     return t
 
 
-def _abi_string(data: bytes) -> str:
-    """Decode a single ABI-encoded ``string`` argument."""
-    off = int.from_bytes(data[0:32], "big")
+def abi_decode(types: list[str], data: bytes) -> list:
+    """Decode a return tuple of uintN / address / bool / string only.
+
+    ponytail: just the types pdk reads; reach for eth-abi if tuples or arrays are ever needed.
+    """
+    out = []
+    for i, t in enumerate(types):
+        word = data[32 * i : 32 * i + 32]
+        if t == "string":
+            out.append(_abi_string_at(data, int.from_bytes(word, "big")))
+        elif t == "address":
+            out.append("0x" + word[12:].hex())
+        elif t == "bool":
+            out.append(word[-1] == 1)
+        else:
+            out.append(int.from_bytes(word, "big"))
+    return out
+
+
+def _abi_string_at(data: bytes, off: int) -> str:
     n = int.from_bytes(data[off : off + 32], "big")
     return data[off + 32 : off + 32 + n].decode("utf-8", "replace")
+
+
+def _abi_string(data: bytes) -> str:
+    """Decode a single ABI-encoded ``string`` argument."""
+    return _abi_string_at(data, int.from_bytes(data[0:32], "big"))
 
 
 def decode_revert(data_hex: str | None) -> tuple[str | None, str | None, str | None]:

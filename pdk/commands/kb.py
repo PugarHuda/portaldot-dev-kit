@@ -82,19 +82,18 @@ def _missing_entries() -> list[tuple[str, str]]:
 
 def hub_fixes(rpc_url: str, address: str = HUB_ADDRESS) -> list[dict]:
     """Every fix stored in the Hub contract, most upvoted first."""
-    from eth_abi import decode
     from eth_utils import keccak
 
-    from pdk.core.evm import rpc
+    from pdk.core.evm import abi_decode, rpc
 
     def call(sig: str, args: bytes = b"") -> bytes:
         data = "0x" + (keccak(text=sig)[:4] + args).hex()
         return bytes.fromhex(rpc(rpc_url, "eth_call", [{"to": address, "data": data}, "latest"])[2:])
 
-    (count,) = decode(["uint256"], call("fixCount()"))
+    (count,) = abi_decode(["uint256"], call("fixCount()"))
     out = []
     for i in range(count):
-        author, up, tipped, key, body = decode(
+        author, up, tipped, key, body = abi_decode(
             ["address", "uint32", "uint256", "string", "string"], call("fixes(uint256)", i.to_bytes(32, "big"))
         )
         out.append({"id": i, "author": author, "upvotes": up, "tipped": tipped, "key": key, "body": body})

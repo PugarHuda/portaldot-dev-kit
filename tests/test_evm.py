@@ -2,13 +2,26 @@
 
 import json
 
-from eth_abi import encode
-
 from pdk.core import evm
 
 
+def _w(n: int) -> bytes:
+    return n.to_bytes(32, "big")
+
+
+def _str(t: str) -> bytes:
+    b = t.encode()
+    return _w(len(b)) + b.ljust((len(b) + 31) // 32 * 32, b"\0")
+
+
+def _fix_row(author: str, up: int, tipped: int, key: str, body: str) -> bytes:
+    head = bytes(12) + bytes.fromhex(author[2:]) + _w(up) + _w(tipped)
+    k = _str(key)
+    return head + _w(5 * 32) + _w(5 * 32 + len(k)) + k + _str(body)
+
+
 def test_decode_revert_variants() -> None:
-    msg = bytes.fromhex("08c379a0") + encode(["string"], ["not owner"])
+    msg = bytes.fromhex("08c379a0") + _w(32) + _str("not owner")
     assert evm.decode_revert("0x" + msg.hex())[:2] == ('Error("not owner")', "not owner")
     assert evm.decode_revert("0x4e487b71" + "11".rjust(64, "0"))[:2] == ("Panic(0x11)", "arithmetic overflow/underflow")
     assert evm.decode_revert("0x1cdde67b") == (None, None, "0x1cdde67b")
@@ -58,9 +71,14 @@ def test_hub_fixes_sorted_by_upvotes(monkeypatch) -> None:
     def fake_rpc(_u, _m, params):
         data = bytes.fromhex(params[0]["data"][2:])
         if len(data) == 4:  # fixCount()
-            return "0x" + encode(["uint256"], [2]).hex()
+            return "0x" + _w(2).hex()
         i = int.from_bytes(data[4:], "big")
-        return "0x" + encode(["address", "uint32", "uint256", "string", "string"], list(rows[i])).hex()
+        return "0x" + _fix_row(*rows[i]).hex()
 
     monkeypatch.setattr(evm, "rpc", fake_rpc)
     assert [f["key"] for f in kb.hub_fixes("http://x")] == ["c.D", "a.B"]
+
+
+def test_abi_decode_roundtrip() -> None:
+    row = _fix_row("0x" + "ab" * 20, 3, 7, "revive.X", "a fix")
+    assert evm.abi_decode(["address", "uint32", "uint256", "string", "string"], row) == ["0x" + "ab" * 20, 3, 7, "revive.X", "a fix"]
