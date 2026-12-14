@@ -8,6 +8,14 @@ TypeScript companion (`pdk-ts`) tracks its own changelog at
 here for repo-level chronology.
 
 ## [Unreleased]
+### Added
+- **`pdk simulate --deploy <artifact> / --call <addr> --from 0x…`**: dry-runs a Solidity tx on
+  Portaldot V3 via `eth_estimateGas` (which executes the code) and checks the balance the
+  pool will demand. It predicts a revert with its decoded name, or the opaque `1010` before it happens.
+  `--json`, `--exit-code`, `--abi`, `--value`, `--data` (constructor args or calldata).
+- MCP tool **`simulate_evm`**, same preflight for AI agents.
+- `evm.RpcError` keeps JSON-RPC `error.data`, so callers get the revert bytes.
+
 ### Changed
 - **FailLens is its own product now**: the community bounty + fix dApp moved to
   [PugarHuda/faillens](https://github.com/PugarHuda/faillens), deployed at

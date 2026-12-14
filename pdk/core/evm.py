@@ -50,6 +50,16 @@ class EvmDiagnosis:
     path: list[str] = field(default_factory=list)  # call frames down to the failing one
 
 
+class RpcError(RuntimeError):
+    """A JSON-RPC error; ``data`` keeps the revert bytes eth_call/estimateGas return."""
+
+    def __init__(self, method: str, err: object) -> None:
+        e = err if isinstance(err, dict) else {"message": err}
+        super().__init__(f"{method}: {e.get('message', e)}")
+        self.code = e.get("code")
+        self.data = e.get("data")
+
+
 def rpc(url: str, method: str, params: list, timeout: float = 30) -> object:
     req = urllib.request.Request(
         url,
@@ -59,7 +69,7 @@ def rpc(url: str, method: str, params: list, timeout: float = 30) -> object:
     with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 — user-chosen RPC URL
         body = json.load(r)
     if "error" in body:
-        raise RuntimeError(f"{method}: {body['error'].get('message', body['error'])}")
+        raise RpcError(method, body["error"])
     return body["result"]
 
 
@@ -194,3 +204,89 @@ def diagnose(rpc_url: str, tx_hash: str, *, offline: bool = False, known: dict[s
     # Custom errors are the contract's own vocabulary: never map them onto pallet KB entries.
     return d
 
+
+
+# --- preflight: predict an EVM tx's outcome before sending it (pdk simulate --deploy/--call) ---
+
+# ponytail: one fixed margin. Gas price drifts between blocks (5385 -> 5400 seen on the
+# testnet) and wallets pad the estimated limit; below this headroom a send can flip to 1010.
+HEADROOM = 1.3
+EVM_DECIMALS = 18  # msg.value units; native POT has 14
+
+
+def load_bytecode(path: str) -> str:
+    """Creation bytecode from a Foundry/Hardhat artifact or a raw hex file."""
+    with open(path, encoding="utf-8") as f:
+        text = f.read().strip()
+    bc: object = text
+    if text.startswith("{"):
+        bc = json.loads(text).get("bytecode")
+        if isinstance(bc, dict):
+            bc = bc.get("object")
+    if not isinstance(bc, str) or not re.fullmatch(r"(0x)?[0-9a-fA-F]+", bc) or len(bc.removeprefix("0x")) < 2:
+        raise ValueError(f"{path}: no creation bytecode found (expected an artifact with 'bytecode' or a hex file)")
+    return bc if bc.startswith("0x") else "0x" + bc
+
+
+def funding_verdict(gas: int, price: int, balance: int, value: int = 0) -> str:
+    """'ok', 'tight' (under HEADROOM) or 'insufficient' (the pool answers 1010)."""
+    cost = gas * price
+    if balance < cost + value:
+        return "insufficient"
+    if balance < int(cost * HEADROOM) + value:
+        return "tight"
+    return "ok"
+
+
+@dataclass
+class Preflight:
+    sender: str
+    to: str | None  # None = contract creation
+    value: int
+    price: int
+    balance: int
+    gas: int | None = None
+    verdict: str = "ok"  # ok | tight | insufficient | revert | error
+    error: str | None = None  # decoded revert, e.g. "BadIndex()"
+    reason: str | None = None
+    raw_revert: str | None = None
+    rpc_error: str | None = None
+
+    @property
+    def cost(self) -> int | None:
+        return None if self.gas is None else self.gas * self.price
+
+
+def preflight(rpc_url: str, sender: str, data: str, *, to: str | None = None, value: int = 0,
+              known: dict[str, str] | None = None, offline: bool = False) -> Preflight:
+    """Dry-run a deploy or call with eth_estimateGas and check the sender can pay for it.
+
+    revive's estimateGas runs the code, so a revert comes back with its data; it does not
+    check the balance, which the pool does later with an opaque 1010, so we do that here.
+    """
+    tx: dict = {"from": sender, "data": data}
+    if to:
+        tx["to"] = to
+    if value:
+        tx["value"] = hex(value)
+    p = Preflight(sender=sender, to=to, value=value,
+                  price=int(rpc(rpc_url, "eth_gasPrice", []), 16),
+                  balance=int(rpc(rpc_url, "eth_getBalance", [sender, "latest"]), 16))
+    try:
+        p.gas = int(rpc(rpc_url, "eth_estimateGas", [tx]), 16)
+    except RpcError as exc:
+        if exc.code != 3:  # 3 = execution reverted; anything else is not a revert
+            # value > balance is caught here (gas is not, see above): same 1010 at the pool.
+            p.verdict = "insufficient" if "insufficient funds" in str(exc) else "error"
+            p.rpc_error = str(exc)
+            return p
+        p.verdict, p.raw_revert = "revert", exc.data
+        p.error, p.reason, sel = decode_revert(exc.data)
+        if p.error is None and sel:
+            names = dict(known or {})
+            if sel not in names and not offline:
+                names.update(lookup_selectors([sel]))
+            p.error = names.get(sel, f"custom error {sel}")
+        return p
+    p.verdict = funding_verdict(p.gas, p.price, p.balance, value)
+    return p

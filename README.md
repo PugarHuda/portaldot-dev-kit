@@ -434,7 +434,15 @@ The first push after this fixes auto-deploy permanently.
 
   Example: `award(uint256,uint256)` failed with `Closed()`.
 - **`pdk mcp`** serves FailLens to AI coding agents over MCP: `claude mcp add pdk -- pdk mcp`. The tools are
-  `explain_error`, `decode_module_error`, `debug_evm_tx` and `hub_fixes`.
+  `explain_error`, `decode_module_error`, `debug_evm_tx`, `hub_fixes` and `simulate_evm`.
+- **`pdk simulate --deploy out/X.sol/X.json --from 0x…`** (or `--call 0xContract --data 0x…`) dry-runs a
+  Solidity tx on V3 before you send it:
+  - estimated gas and POT cost;
+  - the decoded revert, if it would revert (`Closed()`, `Error("…")`, `Panic`);
+  - whether the sender can pay. Otherwise the pool's only answer is an opaque `1010 Invalid Transaction`.
+
+  `--json --exit-code` makes it a CI gate. Note: code is stored once per hash, so redeploying identical
+  bytecode costs ~4× less than a fresh build (32 vs 131 tPOT for FailLens).
 - **[FailLens](https://faillens.vercel.app)**, a separate pdk product, handles the errors pdk can't decode yet:
   - post the tx with a POT bounty, helpers answer, and the best answer gets paid;
   - fixes get upvoted and tipped on-chain;

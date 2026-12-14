@@ -5,7 +5,8 @@ Register it once, e.g. ``claude mcp add pdk -- pdk mcp``. The agent can then cal
 - ``explain_error``: KB fix for "revive.AccountUnmapped" or a bare "AccountUnmapped";
 - ``decode_module_error``: a raw ``Module { index, error }`` pair, to a name and fix (offline index);
 - ``debug_evm_tx``: trace a Solidity tx on V3 and name the failure;
-- ``hub_fixes``: community fixes from FailLens Hub.
+- ``hub_fixes``: community fixes from FailLens;
+- ``simulate_evm``: dry-run a deploy or call before sending it (revert + the 1010 balance check).
 
 Stdio transport, newline-delimited JSON-RPC 2.0. Standard library only: the
 protocol surface used here is four methods, not worth an SDK dependency.
@@ -48,8 +49,22 @@ TOOLS = [
     },
     {
         "name": "hub_fixes",
-        "description": "Community-contributed fixes from the FailLens Hub contract, most upvoted first.",
+        "description": "Community-contributed fixes from the FailLens contract, most upvoted first.",
         "inputSchema": {"type": "object", "properties": {"min_upvotes": {"type": "integer", "default": 0}}},
+    },
+    {
+        "name": "simulate_evm",
+        "description": "Dry-run a Solidity deploy or call on Portaldot V3 WITHOUT sending it: estimated gas and POT "
+                       "cost, the decoded revert if it would revert, and whether the sender can pay (otherwise the "
+                       "pool rejects it with an opaque '1010 Invalid Transaction'). Give 'artifact_path' to deploy, "
+                       "or 'to' + 'data' to call. 'value_wei' uses 18 decimals.",
+        "inputSchema": {"type": "object", "properties": {
+            "from": {"type": "string", "description": "Sender EVM address (0x + 40 hex)."},
+            "artifact_path": {"type": "string", "description": "Foundry/Hardhat artifact or hex file to deploy."},
+            "to": {"type": "string"}, "data": {"type": "string", "default": "0x"},
+            "value_wei": {"type": "string", "default": "0"},
+            "rpc": {"type": "string", "default": V3_EVM_RPC}},
+            "required": ["from"]},
     },
 ]
 
@@ -100,6 +115,20 @@ def call_tool(name: str, args: dict) -> dict:
 
         m = int(args.get("min_upvotes", 0))
         return {"fixes": [f for f in hub_fixes(V3_EVM_RPC) if f["upvotes"] >= m]}
+    if name == "simulate_evm":
+        from pdk.core import evm
+
+        art, to = args.get("artifact_path"), args.get("to")
+        if bool(art) == bool(to):
+            raise ValueError("give exactly one of artifact_path (deploy) or to (call)")
+        extra = (args.get("data") or "").removeprefix("0x")
+        payload = (evm.load_bytecode(art) + extra) if art else "0x" + extra
+        p = evm.preflight(args.get("rpc") or V3_EVM_RPC, args["from"], payload, to=to,
+                          value=int(args.get("value_wei") or 0), known=evm.selectors_from_abi(art) if art else None)
+        out = {**p.__dict__, "cost": p.cost, "willFail": p.verdict in ("insufficient", "revert", "error")}
+        if p.verdict == "insufficient":
+            out["fix"] = _fix_for("txpool.InvalidTransaction")
+        return out
     raise KeyError(name)
 
 

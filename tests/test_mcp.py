@@ -15,7 +15,7 @@ def test_handshake_and_listing() -> None:
     assert init["result"]["serverInfo"]["name"] == "pdk" and "tools" in init["result"]["capabilities"]
     assert mcp.handle({"jsonrpc": "2.0", "method": "notifications/initialized"}) is None
     names = [t["name"] for t in mcp.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]]
-    assert names == ["explain_error", "decode_module_error", "debug_evm_tx", "hub_fixes"]
+    assert names == ["explain_error", "decode_module_error", "debug_evm_tx", "hub_fixes", "simulate_evm"]
 
 
 def test_explain_and_decode_offline() -> None:
