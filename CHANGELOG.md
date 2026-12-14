@@ -7,7 +7,7 @@ TypeScript companion (`pdk-ts`) tracks its own changelog at
 [`pdk-ts/CHANGELOG.md`](pdk-ts/CHANGELOG.md). Milestones cross-referenced
 here for repo-level chronology.
 
-## [Unreleased]
+## [0.5.0] — 2026-12-14
 ### Added
 - **`pdk simulate --deploy <artifact> / --call <addr> --from 0x…`**: dry-runs a Solidity tx on
   Portaldot V3 via `eth_estimateGas` (which executes the code) and checks the balance the
