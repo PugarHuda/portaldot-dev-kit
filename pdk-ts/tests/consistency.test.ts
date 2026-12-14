@@ -35,7 +35,7 @@ describe('KB / index consistency', () => {
     for (const entry of kb.values()) {
       // `dispatch.*` entries are top-level DispatchError variants, not
       // module errors — they legitimately live outside the index.
-      if (entry.key.startsWith('dispatch.')) continue;
+      if (entry.key.startsWith('dispatch.') || entry.key.startsWith('txpool.')) continue; // txpool.*: pool rejections, no module index
       if (!indexNames.has(entry.key.toLowerCase())) orphans.push(entry.key);
     }
     // If this ever fails, run extract_index.py against a fresh Portaldot

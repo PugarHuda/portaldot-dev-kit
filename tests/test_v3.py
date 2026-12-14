@@ -52,7 +52,7 @@ def test_every_kb_key_names_a_real_error_on_some_runtime() -> None:
 
     v3 = json.loads((Path(__file__).parent.parent / "pdk/data/error_index.portaldot-v3.json").read_text("utf-8"))
     names = {n.lower() for n in [*load_error_index().values(), *v3["index"].values()]}
-    orphans = [k for k in load_knowledge() if not k.startswith("dispatch.") and k.lower() not in names]
+    orphans = [k for k in load_knowledge() if not k.startswith(("dispatch.", "txpool.")) and k.lower() not in names]
     assert orphans == []
 
 

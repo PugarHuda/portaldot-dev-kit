@@ -23,7 +23,7 @@ from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
 
-from pdk.config import DEFAULT_NODE_URL
+from pdk.config import DEFAULT_NODE_URL, HUB_ADDRESS, V3_EVM_RPC
 from pdk.core.chain import connect
 from pdk.core.knowledge import _kb_path as _resolved_kb_path
 from pdk.core.knowledge import build_live_index, diff_index, load_error_index, load_knowledge
@@ -80,14 +80,66 @@ def _missing_entries() -> list[tuple[str, str]]:
     return missing
 
 
+def hub_fixes(rpc_url: str, address: str = HUB_ADDRESS) -> list[dict]:
+    """Every fix stored in the Hub contract, most upvoted first."""
+    from eth_abi import decode
+    from eth_utils import keccak
+
+    from pdk.core.evm import rpc
+
+    def call(sig: str, args: bytes = b"") -> bytes:
+        data = "0x" + (keccak(text=sig)[:4] + args).hex()
+        return bytes.fromhex(rpc(rpc_url, "eth_call", [{"to": address, "data": data}, "latest"])[2:])
+
+    (count,) = decode(["uint256"], call("fixCount()"))
+    out = []
+    for i in range(count):
+        author, up, tipped, key, body = decode(
+            ["address", "uint32", "uint256", "string", "string"], call("fixes(uint256)", i.to_bytes(32, "big"))
+        )
+        out.append({"id": i, "author": author, "upvotes": up, "tipped": tipped, "key": key, "body": body})
+    return sorted(out, key=lambda f: (-f["upvotes"], -f["tipped"]))
+
+
+def _report_hub(rpc_url: str, min_upvotes: int, json_out: bool) -> None:
+    try:
+        fixes = [f for f in hub_fixes(rpc_url) if f["upvotes"] >= min_upvotes]
+    except Exception as exc:  # noqa: BLE001
+        console.print(f"[red]Cannot read FailLens Hub via {escape(rpc_url)}:[/red] {escape(str(exc))}")
+        raise typer.Exit(code=1)
+    kb = {k.lower() for k in load_knowledge()}
+    for f in fixes:
+        f["inKb"] = f["key"].lower() in kb
+    if json_out:
+        typer.echo(_json.dumps(fixes))
+        return
+    if not fixes:
+        console.print(f"No Hub fixes with ≥{min_upvotes} upvote(s) yet.")
+        return
+    console.print(f"[bold]{len(fixes)}[/bold] community fix(es) from FailLens Hub ({HUB_ADDRESS}), best first.")
+    console.print("[dim]Review each before adding it to pdk/data/error_fixes.yaml. Credit goes in CONTRIBUTORS.md.[/dim]\n")
+    for f in fixes:
+        tag = "[yellow]KB has this key: compare, don't duplicate[/yellow]" if f["inKb"] else "[green]new key[/green]"
+        # ponytail: plain YAML text; the curated entry still gets a human summary/steps split.
+        body = f["body"].replace('"', "'")
+        console.print(f"# hub fix #{f['id']} · ▲{f['upvotes']} · by {f['author']} · {tag}", markup=True)
+        console.print(escape(f'{f["key"]}:\n  summary: "{body}"\n  steps: []\n'), markup=True)
+
+
 def run(
     missing: bool = typer.Option(False, "--missing", help="list index entries without a curated fix"),
     list_all: bool = typer.Option(False, "--list", help="list every curated KB entry"),
     verify: bool = typer.Option(False, "--verify", help="check the offline index against a live node's metadata (needs --node)."),
     node: str = typer.Option(DEFAULT_NODE_URL, "--node", help="Portaldot node WS endpoint (for --verify)."),
     json: bool = typer.Option(False, "--json", help="emit machine-readable JSON"),
+    hub: bool = typer.Option(False, "--hub", help="pull community fixes from FailLens Hub, best first, as YAML ready for a KB PR."),
+    min_upvotes: int = typer.Option(1, "--min-upvotes", help="with --hub: only fixes with at least this many upvotes."),
+    rpc: str = typer.Option(V3_EVM_RPC, "--rpc", help="with --hub: EVM JSON-RPC of the chain the Hub lives on."),
 ) -> None:
     """Knowledge base introspection — coverage, missing entries, full list, or live index verification."""
+    if hub:
+        _report_hub(rpc, min_upvotes, json)
+        return
     kb = load_knowledge()
     index = load_error_index()
     kb_entries = len(kb)
