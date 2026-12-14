@@ -424,7 +424,7 @@ vercel alias set <new-deploy-url> portaldot-pdk.vercel.app
 
 The first push after this fixes auto-deploy permanently.
 
-## Solidity on Portaldot V3, AI agents, and FailLens Hub
+## Solidity on Portaldot V3, AI agents, and FailLens
 
 - **`pdk debug <0x…> --evm`** traces a Solidity tx via the V3 eth-rpc (`debug_traceTransaction`) and names
   the failure:
@@ -435,12 +435,12 @@ The first push after this fixes auto-deploy permanently.
   Example: `award(uint256,uint256)` failed with `Closed()`.
 - **`pdk mcp`** serves FailLens to AI coding agents over MCP: `claude mcp add pdk -- pdk mcp`. The tools are
   `explain_error`, `decode_module_error`, `debug_evm_tx` and `hub_fixes`.
-- **[FailLens Hub](https://portaldot-pdk.vercel.app/hub)** handles the errors pdk can't decode yet:
+- **[FailLens](https://faillens.vercel.app)**, a separate pdk product, handles the errors pdk can't decode yet:
   - post the tx with a POT bounty, helpers answer, and the best answer gets paid;
   - fixes get upvoted and tipped on-chain;
   - `pdk kb --hub` pulls the top ones into the KB.
 
-  It works with the Portaldot Wallet (via `revive.call`) or MetaMask. Source: [`hub/`](hub/).
+  It works with the Portaldot Wallet (via `revive.call`) or MetaMask. Source: [PugarHuda/faillens](https://github.com/PugarHuda/faillens).
 
 ## Use in CI
 

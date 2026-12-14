@@ -7,6 +7,14 @@ TypeScript companion (`pdk-ts`) tracks its own changelog at
 [`pdk-ts/CHANGELOG.md`](pdk-ts/CHANGELOG.md). Milestones cross-referenced
 here for repo-level chronology.
 
+## [Unreleased]
+### Changed
+- **FailLens is its own product now**: the community bounty + fix dApp moved to
+  [PugarHuda/faillens](https://github.com/PugarHuda/faillens), deployed at
+  https://faillens.vercel.app. `pdk debug --evm` links there; `portaldot-pdk.vercel.app/hub`
+  redirects (query string kept, so old pre-filled links still work). The contract
+  address is unchanged, so `pdk kb --hub` and `pdk mcp`'s `hub_fixes` are unaffected.
+
 ## [Cross-repo milestones]
 - **2026-07-12** — pdk-ts **0.2.0-alpha.7** ships `assets` (create/mint/
   transfer) — signs Assets pallet calls Python `substrate-interface`
