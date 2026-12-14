@@ -51,7 +51,7 @@ here for repo-level chronology.
   `@polkadot/api` chain queries, shared KB parser reads Python's
   `error_fixes.yaml`. `doctor` verified against `wss://rpc.polkadot.io`.
 
-## [Unreleased]
+## [0.4.0] — 2026-12-14
 
 ### Added
 - **`pdk debug <0x…> --evm`**: FailLens for Solidity txs on Portaldot V3. It traces the tx via the eth-rpc's
