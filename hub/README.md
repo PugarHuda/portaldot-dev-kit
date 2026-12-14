@@ -34,6 +34,17 @@ Portaldot V3 (pallet-revive) accepts plain EVM bytecode via its eth-rpc, so stoc
 solc/Foundry works; no resolc needed. Before deploying, map the deployer once:
 `pdk call Revive map_account --from <key URI> --node testnet`.
 
+## Wallets
+
+- **Portaldot Wallet** (Chrome extension `cpdecang…`): a polkadot-js-style extension that injects
+  `window.injectedWeb3["portaldot extension"]`, a Substrate signer with no EVM provider. The Hub
+  therefore sends writes as the `revive.call(dest, value, weight_limit, storage_deposit_limit, data)`
+  extrinsic. The first write is batched with `revive.map_account()` (`utility.batch_all`). In the
+  contract, `msg.sender` is the account's revive address `keccak256(AccountId32)[12..]`.
+  `value` is in native units (14 decimals), while `msg.value` uses 18.
+  Encoding was verified against the live V3 runtime (`paymentInfo` ≈ 0.019 tPOT for map + call).
+- **MetaMask / any EIP-1193 wallet**: talks to the eth-rpc directly (chain 420420777).
+
 ## Cross-chain: fund a bounty from BSC via iBridge
 
 Most POT liquidity sits on BSC as WPOT (`0x123b…a999`). To post a bounty with it:

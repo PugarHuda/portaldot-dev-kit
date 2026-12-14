@@ -64,7 +64,8 @@
       If pdk has no fix, it prints a link that opens this form pre-filled.</p>
   </section>
 
-  <div class="bar"><button class="primary" id="connect">Connect wallet</button><span id="msg"></span></div>
+  <div class="bar"><button class="primary" id="connectPd">Connect Portaldot Wallet</button>
+    <button id="connect">MetaMask / EVM wallet</button><span id="msg"></span></div>
 
   <section class="grid">
     <div class="card">
@@ -87,7 +88,7 @@
 
 <script type="module">
 // ponytail: plain static page + viem from a pinned CDN build; the Next.js twin lives in site/.
-import { createPublicClient, createWalletClient, custom, defineChain, formatEther, http, parseEther, parseAbi, toHex }
+import { createPublicClient, createWalletClient, custom, defineChain, encodeFunctionData, formatEther, http, keccak256, parseEther, parseAbi, toHex }
   from "https://esm.sh/viem@2.58.13";
 
 const ADDRESS = "0xfDdf91c7a52Eb4dc47cB1D142b4b2a81ab8ae22e";
@@ -110,7 +111,8 @@ const pub = createPublicClient({ chain: CHAIN, transport: http() });
 const $ = (id) => document.getElementById(id);
 const short = (a) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const say = (t) => { $("msg").textContent = t; };
-let account = null;
+let account = null; // the H160 msg.sender will be, whichever wallet is connected
+let pd = null; // { api, address, signer } when the Portaldot Wallet (Substrate) is connected
 $("addr").textContent = ADDRESS;
 
 // On-chain strings are untrusted: build DOM with textContent only, never innerHTML.
@@ -173,8 +175,53 @@ async function connect() {
   render();
 }
 
+// Portaldot Wallet is a polkadot-js-style extension: no EVM provider, only a Substrate signer
+// (window.injectedWeb3["portaldot extension"]). So writes go through the revive.call extrinsic, and
+// msg.sender is the account's revive H160 = keccak256(AccountId32)[12..]. First use maps the account.
+async function connectPortaldot() {
+  const ext = window.injectedWeb3?.["portaldot extension"];
+  if (!ext) return say("Portaldot Wallet not found. Install it from the Chrome Web Store, then reload.");
+  const [{ ApiPromise, WsProvider }, { decodeAddress }] = await Promise.all([
+    import("https://esm.sh/@polkadot/api@16.5.6"), import("https://esm.sh/@polkadot/util-crypto@13.5.6")]);
+  const inj = await ext.enable("FailLens Hub");
+  const accs = await inj.accounts.get();
+  if (!accs.length) return say("The Portaldot Wallet has no account. Create one first.");
+  say("Connecting to the Portaldot V3 testnet node…");
+  const api = await ApiPromise.create({ provider: new WsProvider("wss://test-node-v3.portaldot.dev"), noInitWarn: true });
+  pd = { api, address: accs[0].address, signer: inj.signer };
+  account = "0x" + keccak256(decodeAddress(accs[0].address)).slice(-40);
+  $("connectPd").textContent = `${accs[0].name || "Portaldot"} · ${short(accs[0].address)}`;
+  say(`Connected. Your Hub identity (EVM address) is ${account}.`);
+  render();
+}
+
+async function sendPortaldot(functionName, args, value) {
+  const { api, address, signer } = pd;
+  const data = encodeFunctionData({ abi, functionName, args });
+  // Native POT has 14 decimals; the EVM side (msg.value) uses 18. revive.call takes native units.
+  const native = (value ?? 0n) / 10_000n;
+  // ponytail: generous fixed caps (unused weight is refunded; the deposit cap is a ceiling, not a charge).
+  const call = api.tx.revive.call(ADDRESS, native, { refTime: 200_000_000_000n, proofSize: 3_000_000n }, 10n ** 15n, data);
+  const mapped = (await api.query.revive.originalAccount(account)).isSome;
+  const tx = mapped ? call : api.tx.utility.batchAll([api.tx.revive.mapAccount(), call]);
+  say(`Sign ${functionName} in the Portaldot Wallet…`);
+  await new Promise((resolve, reject) => {
+    tx.signAndSend(address, { signer }, ({ status, dispatchError, txHash }) => {
+      if (dispatchError) {
+        const m = dispatchError.isModule ? api.registry.findMetaError(dispatchError.asModule) : null;
+        reject(new Error(m ? `${m.section}.${m.name}: decode it with  pdk explain ${m.section}.${m.name}` : dispatchError.toString()));
+      } else if (status.isInBlock) {
+        say(`✓ ${functionName} in block: ${txHash.toHex()}`);
+        resolve();
+      }
+    }).catch(reject);
+  });
+  render();
+}
+
 async function send(functionName, args, value) {
   if (!account) return say("Connect a wallet first.");
+  if (pd) return sendPortaldot(functionName, args, value).catch((e) => say(`✗ ${e.message}`));
   try {
     say(`Sending ${functionName}…`);
     const wallet = createWalletClient({ account, chain: CHAIN, transport: custom(window.ethereum) });
@@ -189,6 +236,7 @@ async function send(functionName, args, value) {
 }
 
 $("connect").onclick = () => connect().catch((e) => say(e.shortMessage || e.message));
+$("connectPd").onclick = () => connectPortaldot().catch((e) => say(`✗ ${e.message}`));
 $("post").onclick = () => {
   const tx = $("tx").value.trim(), amt = $("amount").value;
   if (!/^0x[0-9a-fA-F]{64}$/.test(tx)) return say("Tx hash must be 0x + 64 hex characters.");
