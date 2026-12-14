@@ -105,7 +105,7 @@ def run(
         raise typer.Exit(code=2)
 
 
-HUB_URL = "https://portaldot-pdk.vercel.app/hub"
+HUB_URL = "https://faillens.vercel.app"  # FailLens: own repo + deploy, github.com/PugarHuda/faillens
 
 
 def _debug_evm(tx_hash: str, rpc_url: str, abi: str | None, offline: bool, json_out: bool, exit_code: bool) -> None:
