@@ -435,6 +435,9 @@ The first push after this fixes auto-deploy permanently.
   Example: `award(uint256,uint256)` failed with `Closed()`.
 - **`pdk mcp`** serves FailLens to AI coding agents over MCP: `claude mcp add pdk -- pdk mcp`. The tools are
   `explain_error`, `decode_module_error`, `debug_evm_tx`, `hub_fixes` and `simulate_evm`.
+- **`pdk debug --broadcast broadcast/`** reads a `forge script --broadcast` run and decodes every failed tx:
+  - reverted txs are traced, with custom errors named from your `out/` artifacts automatically;
+  - txs that were never mined are flagged as a pool drop (usually the `1010` balance check).
 - **`pdk simulate --deploy out/X.sol/X.json --from 0x…`** (or `--call 0xContract --data 0x…`) dry-runs a
   Solidity tx on V3 before you send it:
   - estimated gas and POT cost;

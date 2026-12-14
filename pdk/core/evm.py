@@ -290,3 +290,48 @@ def preflight(rpc_url: str, sender: str, data: str, *, to: str | None = None, va
         return p
     p.verdict = funding_verdict(p.gas, p.price, p.balance, value)
     return p
+
+
+# --- Foundry broadcast logs (pdk debug --broadcast) ---
+
+def broadcast_txs(path: str) -> list[dict]:
+    """Every tx a ``forge script --broadcast`` run sent, with its outcome.
+
+    ``path`` is a ``run-latest.json`` or a folder holding them (e.g. ``broadcast/``).
+    status is "ok", "reverted" (mined, status 0) or "unmined" (no receipt: the pool
+    dropped it, which on revive is usually the opaque 1010).
+    """
+    from pathlib import Path
+
+    p = Path(path)
+    files = sorted(p.rglob("run-latest.json")) if p.is_dir() else [p]
+    out = []
+    for f in files:
+        run = json.loads(f.read_text("utf-8"))
+        receipts = {r.get("transactionHash", "").lower(): r for r in run.get("receipts", [])}
+        for t in run.get("transactions", []):
+            h = (t.get("hash") or "").lower()
+            r = receipts.get(h)
+            status = "unmined" if r is None else ("ok" if int(r.get("status", "0x0"), 16) == 1 else "reverted")
+            out.append({"file": str(f), "hash": t.get("hash"), "type": t.get("transactionType"),
+                        "contract": t.get("contractName"), "function": t.get("function"), "status": status})
+    return out
+
+
+def project_selectors(start: str) -> dict[str, str]:
+    """Selectors from every artifact in the Foundry project's ``out/`` that holds ``start``."""
+    from pathlib import Path
+
+    p = Path(start).resolve()
+    root = next((q.parent for q in [p, *p.parents] if q.name == "broadcast"), None)
+    out_dir = root / "out" if root else None
+    known: dict[str, str] = {}
+    if out_dir and out_dir.is_dir():
+        for a in out_dir.rglob("*.json"):
+            if "build-info" in a.parts:
+                continue
+            try:
+                known.update(selectors_from_abi(str(a)))
+            except (ValueError, KeyError, TypeError, AttributeError, OSError):
+                continue  # ponytail: skip anything that isn't an ABI artifact
+    return known
