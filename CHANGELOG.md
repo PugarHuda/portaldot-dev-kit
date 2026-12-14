@@ -51,6 +51,22 @@ here for repo-level chronology.
   `@polkadot/api` chain queries, shared KB parser reads Python's
   `error_fixes.yaml`. `doctor` verified against `wss://rpc.polkadot.io`.
 
+## [Unreleased]
+
+### Added
+- **`pdk debug <0x…> --evm`**: FailLens for Solidity txs on Portaldot V3. It traces the tx via the eth-rpc's
+  `debug_traceTransaction` (callTracer) and names the failure:
+  - `Error(string)`, `Panic(code)` with its meaning, or a custom error resolved via `--abi <artifact>` or the
+    openchain signature database (`--offline` to skip it);
+  - the called function;
+  - a revive failure surfaced as text, matched to the KB.
+  - When no curated fix exists, it prints a FailLens Hub link that opens the bounty form pre-filled.
+    `--json` / `--exit-code` work as for Substrate txs.
+- **`pdk kb --hub`**: pulls community fixes from the FailLens Hub contract, most upvoted first, as YAML ready for a
+  KB PR. It flags keys the KB already has.
+- KB: `txpool.InvalidTransaction`, the eth-rpc's opaque `1010 Invalid Transaction` pool rejection
+  (insufficient balance for gas, or a gas limit below the call's base weight), reproduced live on V3.
+
 ## [0.3.1] — 2026-12-13
 
 ### Fixed

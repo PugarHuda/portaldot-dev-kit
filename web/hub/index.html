@@ -58,8 +58,10 @@
     <div class="kicker">Built on pdk · Portaldot V3 testnet</div>
     <h1>Stuck on a Portaldot error? Ask, answer, get paid.</h1>
     <p class="lede">pdk decodes a failed transaction into a fix. When it can't, post the tx here with a tPOT bounty and the
-      community answers. Good fixes get upvoted and tipped, and the best ones flow back into pdk's
-      <a href="/errors">knowledge base</a>. Contract: <span class="mono" id="addr"></span>.</p>
+      community answers. Good fixes get upvoted and tipped; maintainers pull the top ones into pdk's
+      <a href="/errors">knowledge base</a> with <code>pdk kb --hub</code>. Contract: <span class="mono" id="addr"></span>.</p>
+    <p class="lede" style="margin-top:8px">Got an EVM tx hash? Decode it first: <code>pdk debug &lt;0x…&gt; --evm</code>.
+      If pdk has no fix, it prints a link that opens this form pre-filled.</p>
   </section>
 
   <div class="bar"><button class="primary" id="connect">Connect wallet</button><span id="msg"></span></div>
@@ -139,6 +141,7 @@ async function render() {
     return el("div", { className: "item" },
       el("div", { className: "meta", textContent: `#${b.i} · ${formatEther(b.amount)} tPOT · ${b.closed ? "closed" : "open"} · ${short(b.poster)}` }),
       el("div", { className: "meta", textContent: b.txHash }),
+      el("div", { className: "meta", textContent: `decode: pdk debug ${b.txHash} --evm` }),
       el("p", { textContent: b.note }),
       ...b.answers.map(([helper, body], j) => el("div", { className: "ans" },
         el("span", { textContent: `${short(helper)}: ${body} ` }),
@@ -197,6 +200,11 @@ $("submit").onclick = () => {
   if (!k || !b) return say("Fill in both the error key and the fix.");
   send("submitFix", [k, b]);
 };
+// Prefill from the link `pdk debug --evm` prints for errors with no curated fix.
+const q = new URLSearchParams(location.search);
+if (q.get("tx")) $("tx").value = q.get("tx");
+if (q.get("note")) $("note").value = `pdk: ${q.get("note")}`;
+if (q.get("key")) $("key").value = q.get("key");
 render().catch((e) => say(`Could not read the contract: ${e.shortMessage || e.message}`));
 </script>
 </body>

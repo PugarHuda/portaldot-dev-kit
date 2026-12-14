@@ -39,3 +39,6 @@ EXPLORERS = {
 V3_EVM_RPC = "https://test-evm-rpc-v3.portaldot.dev"
 V3_EVM_CHAIN_ID = 420420777
 V3_TESTNET_CHAIN = "PortaldotV3 Test"
+
+# FailLens Hub (hub/src/FailLensHub.sol): community bounties + fixes, V3 testnet.
+HUB_ADDRESS = "0xfDdf91c7a52Eb4dc47cB1D142b4b2a81ab8ae22e"

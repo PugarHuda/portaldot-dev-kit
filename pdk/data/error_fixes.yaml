@@ -1613,3 +1613,16 @@ system.Unauthorized:
   summary: "The submitted runtime code doesn't match the authorized upgrade."
   steps:
     - "Submit exactly the code whose hash was authorized."
+
+# --- txpool.*: rejections by the transaction pool, before any pallet runs ---
+# Not DispatchErrors, so they have no module index; reproduced live on the V3
+# testnet eth-rpc on 2026-12-14. The RPC returns only `{"code":1010,"message":
+# "Invalid Transaction"}`, with no reason, so the causes are listed in order of likelihood.
+
+txpool.InvalidTransaction:
+  summary: "The node refused the tx before executing it (eth-rpc error 1010). The usual cause is that the sender can't cover gas limit × gas price + value, or the gas limit is below the call's minimum weight."
+  steps:
+    - "Check the balance: it must cover gas_limit × gas_price + value. On V3 a storage-writing call needs ~2.4 tPOT, and a fresh contract deploy ~140 tPOT, mostly storage deposit."
+    - "Don't hand-set a low gas limit: use eth_estimateGas (`cast estimate`, Hardhat's default). A limit below the call's base weight is also rejected with 1010."
+    - "If you pre-sign (`cast mktx`, a backend signer), check the nonce and chain ID 420420777 against the node."
+    - "Nothing reached the chain, so there is no tx hash to debug. Fix the cause and resend."

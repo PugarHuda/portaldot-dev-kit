@@ -10,7 +10,7 @@ from rich.console import Console
 from rich.markup import escape
 from rich.panel import Panel
 
-from pdk.config import DEFAULT_NODE_URL
+from pdk.config import DEFAULT_NODE_URL, V3_EVM_RPC
 from pdk.core.chain import connect, submit_valid_demo_transfer, trigger_demo_failure
 from pdk.core.decoder import (
     DecodedError,
@@ -35,6 +35,10 @@ def run(
     fix: bool = typer.Option(False, "--fix", help="After diagnosing, apply a remediation (with --demo) or suggest one."),
     ai: bool = typer.Option(False, "--ai", help="Force the AI diagnosis even if key auto-detection fails (mostly: print the 'set PDK_AI_KEY' hint when missing)."),
     no_ai: bool = typer.Option(False, "--no-ai", help="Skip the AI diagnosis even if PDK_AI_KEY is set."),
+    evm: bool = typer.Option(False, "--evm", help="The hash is an Ethereum tx (Solidity on V3): trace it via the eth-rpc."),
+    rpc: str = typer.Option(V3_EVM_RPC, "--rpc", help="EVM JSON-RPC used with --evm (default: the V3 testnet)."),
+    abi: str = typer.Option(None, "--abi", help="ABI or Foundry/Hardhat artifact JSON, to name your own custom errors offline."),
+    offline: bool = typer.Option(False, "--offline", help="With --evm: don't query the public signature database."),
 ) -> None:
     """Diagnose a failed Portaldot transaction.
 
@@ -46,6 +50,10 @@ def run(
     """
     if not (demo or watch) and not tx_hash:
         raise _fail(json_out, "Provide a transaction hash, or use --demo / --watch.")
+
+    if evm:
+        _debug_evm(tx_hash, rpc, abi, offline, json_out, exit_code)
+        return
 
     try:
         substrate = connect(node)
@@ -94,6 +102,60 @@ def run(
         _remediate(substrate, demo, decoded, json_out)
     if exit_code:
         # A failure was decoded — signal it so CI pipelines can gate on the result.
+        raise typer.Exit(code=2)
+
+
+HUB_URL = "https://portaldot-pdk.vercel.app/hub"
+
+
+def _debug_evm(tx_hash: str, rpc_url: str, abi: str | None, offline: bool, json_out: bool, exit_code: bool) -> None:
+    from pdk.core import evm
+
+    try:
+        known = evm.selectors_from_abi(abi) if abi else None
+        d = evm.diagnose(rpc_url, tx_hash, offline=offline, known=known)
+    except Exception as exc:  # noqa: BLE001
+        raise _fail(json_out, f"EVM trace failed via {rpc_url}", detail=str(exc),
+                    hint="Check the RPC URL (--rpc) and that the hash is an Ethereum tx hash.")
+    if d is None:
+        raise _fail(json_out, f"No EVM transaction {tx_hash} on {rpc_url}.",
+                    hint="If this is a Substrate extrinsic hash, drop --evm.", severity="yellow")
+
+    # A KB entry whose error name matches (e.g. revive.StorageDepositNotEnoughFunds).
+    kb_key, kb = None, None
+    if d.kb_hint:
+        for k, v in load_knowledge().items():
+            if k.split(".")[-1] == d.kb_hint:
+                kb_key, kb = k, v
+                break
+    from urllib.parse import urlencode
+
+    hub = f"{HUB_URL}?{urlencode({'tx': tx_hash, 'note': d.error or d.trace_error or ''})}"
+
+    if json_out:
+        out = {**d.__dict__, "kbKey": kb_key, "fix": kb, "askUrl": None if (d.success or kb) else hub}
+        typer.echo(jsonlib.dumps(out))
+    elif d.success:
+        console.print(f"[green]That EVM transaction succeeded[/green]"
+                      f"{' — ' + escape(d.function) if d.function else ''}. Nothing to debug.")
+    else:
+        lines = [
+            f"[bold]Called[/bold]   {escape(d.function or 'unknown function')} on {escape(str(d.to))}",
+            f"[bold]Failed[/bold]   [red]{escape(d.error or d.trace_error or 'reverted without data')}[/red]",
+        ]
+        if d.reason:
+            lines.append(f"[bold]Meaning[/bold]  {escape(d.reason)}")
+        if len(d.path) > 1:
+            lines.append(f"[bold]Where[/bold]    {escape(' → '.join(d.path))}")
+        if kb:
+            lines.append(f"\n[bold green]Fix[/bold green] ({kb_key}): {escape(kb.get('summary', ''))}")
+            lines += [f"  {i}. {escape(step)}" for i, step in enumerate(kb.get("steps", []), 1)]
+        elif d.error and d.error.startswith("custom error 0x"):
+            lines.append("\n[dim]Unknown selector: pass your contract's ABI with --abi out/Contract.sol/Contract.json[/dim]")
+        if not kb:
+            lines.append(f"\n[dim]No curated fix. Ask the community (bounty optional):[/dim] {escape(hub)}")
+        console.print(Panel("\n".join(lines), title=f"FailLens · EVM tx {tx_hash[:10]}…", border_style="red"))
+    if exit_code and not d.success:
         raise typer.Exit(code=2)
 
 
