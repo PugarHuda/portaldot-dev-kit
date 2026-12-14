@@ -64,6 +64,9 @@ here for repo-level chronology.
     `--json` / `--exit-code` work as for Substrate txs.
 - **`pdk kb --hub`**: pulls community fixes from the FailLens Hub contract, most upvoted first, as YAML ready for a
   KB PR. It flags keys the KB already has.
+- **`pdk mcp`**: FailLens as an MCP server (stdio, no new dependency) for AI coding agents. It exposes
+  `explain_error`, `decode_module_error` (raw `Module { index, error }` → name + fix), `debug_evm_tx` and
+  `hub_fixes`. Register it with `claude mcp add pdk -- pdk mcp`.
 - KB: `txpool.InvalidTransaction`, the eth-rpc's opaque `1010 Invalid Transaction` pool rejection
   (insufficient balance for gas, or a gas limit below the call's base weight), reproduced live on V3.
 
