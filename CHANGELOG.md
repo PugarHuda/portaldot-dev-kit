@@ -7,7 +7,7 @@ TypeScript companion (`pdk-ts`) tracks its own changelog at
 [`pdk-ts/CHANGELOG.md`](pdk-ts/CHANGELOG.md). Milestones cross-referenced
 here for repo-level chronology.
 
-## [Unreleased]
+## [0.6.0] — 2026-12-16
 ### Added
 - **`pdk simulate --deploy/--call … --node mainnet`**: dry-runs through the node's `ReviveApi`
   (`state_call` to `ReviveApi_instantiate` / `ReviveApi_call`), so it works on Mainnet V3, which
