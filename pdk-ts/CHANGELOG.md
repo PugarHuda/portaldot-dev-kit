@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.0-alpha.10 — 2026-12-16
+
+Solidity on Portaldot V3, in step with pdk 0.5.0. alpha.9 never reached npm; this
+release includes it.
+
+### Added
+- `debug <0x…> --evm [--abi artifact] [--offline] [--rpc]`: traces a failed Solidity tx
+  (callTracer) to the deepest failing call and names it: `Error(string)`, `Panic`, your
+  custom errors from the artifact, otherwise openchain. No KB fix? It prints a pre-filled
+  FailLens link (https://faillens.vercel.app).
+- `simulate --deploy <artifact> | --call <addr> --from 0x…`: dry-runs via `eth_estimateGas`
+  and checks the balance the pool will demand. It predicts a revert by name, or the opaque
+  `1010 Invalid Transaction`, before sending. `--json`, `--exit-code`, `--value`, `--data`.
+  Same JSON keys and thresholds as Python.
+
+### Fixed
+- `doctor` on Mainnet V3 no longer points at an EVM RPC that doesn't exist.
+- `@polkadot/api` 17, vitest 5 (subprocess tests get a 30s timeout).
+
 ## 0.2.0-alpha.9 — 2026-12-13
 
 alpha.8 was tagged but never reached npm (expired publish token); this release
