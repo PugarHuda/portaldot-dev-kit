@@ -63,7 +63,9 @@ TOOLS = [
             "artifact_path": {"type": "string", "description": "Foundry/Hardhat artifact or hex file to deploy."},
             "to": {"type": "string"}, "data": {"type": "string", "default": "0x"},
             "value_wei": {"type": "string", "default": "0"},
-            "rpc": {"type": "string", "default": V3_EVM_RPC}},
+            "rpc": {"type": "string", "default": V3_EVM_RPC},
+            "node": {"type": "string", "description": "Dry-run through a node's ReviveApi instead of the eth-rpc: "
+                     "'mainnet' (Mainnet V3 has no eth-rpc), 'testnet' or a ws URL. 'from' may then be SS58."}},
             "required": ["from"]},
     },
 ]
@@ -123,6 +125,22 @@ def call_tool(name: str, args: dict) -> dict:
             raise ValueError("give exactly one of artifact_path (deploy) or to (call)")
         extra = (args.get("data") or "").removeprefix("0x")
         payload = (evm.load_bytecode(art) + extra) if art else "0x" + extra
+        if args.get("node"):
+            from pdk.core import revive
+            from pdk.core.chain import connect
+            from pdk.core.knowledge import build_live_index
+
+            sub = connect(args["node"])
+            live = build_live_index(sub)
+            raw = bytes.fromhex(payload.removeprefix("0x"))
+            np = revive.preflight(sub, args["from"], code=raw if art else None, dest=to, data=b"" if art else raw,
+                                  value=int(args.get("value_wei") or 0) // 10**4,  # 18 -> 14 decimals
+                                  error_name=lambda a, b: live.get(f"{a}.{b}"))
+            out = {**np.__dict__, "cost": np.cost, "units": "native, 14 decimals", "chain": str(sub.chain),
+                   "willFail": np.verdict in ("insufficient", "revert", "error")}
+            if np.revert_data:
+                out["error"] = evm.decode_revert(np.revert_data)[0] or (evm.selectors_from_abi(art) if art else {}).get(np.revert_data[:10])
+            return out
         p = evm.preflight(args.get("rpc") or V3_EVM_RPC, args["from"], payload, to=to,
                           value=int(args.get("value_wei") or 0), known=evm.selectors_from_abi(art) if art else None)
         out = {**p.__dict__, "cost": p.cost, "willFail": p.verdict in ("insufficient", "revert", "error")}
