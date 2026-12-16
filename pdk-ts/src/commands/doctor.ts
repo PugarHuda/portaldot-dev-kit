@@ -101,11 +101,11 @@ export function renderText(r: DoctorReport): string {
       r.revivePresent
         ? pc.green('pallet-revive') +
           pc.dim(
-            ` — deploy Solidity via ${
+            ` — deploy Solidity ${
               // Only the testnet's EVM RPC is published; never point mainnet users at it.
               r.chain === 'PortaldotV3 Test'
-                ? 'EVM RPC https://test-evm-rpc-v3.portaldot.dev (chain ID 420420777)'
-                : "the chain's EVM RPC"
+                ? 'with Foundry/Hardhat/Remix via EVM RPC https://test-evm-rpc-v3.portaldot.dev (chain ID 420420777)'
+                : 'via revive extrinsics (no public EVM RPC yet; price it first with `pdk simulate --deploy … --node`)'
             }; call revive.map_account once first`,
           )
         : r.contractsPresent

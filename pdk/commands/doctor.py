@@ -20,15 +20,14 @@ console = Console()
 def contracts_note(chain: str, pallet_names: list[str]) -> str:
     """What a builder can deploy on this runtime, in one line."""
     if "Revive" in pallet_names:
-        rpc = (
-            f"the EVM RPC {V3_EVM_RPC} (chain ID {V3_EVM_CHAIN_ID})"
-            if chain == V3_TESTNET_CHAIN
-            else "the chain's EVM RPC"
-        )
-        return (
-            f"pallet-revive (PolkaVM) — deploy [bold]Solidity[/bold] with Hardhat/Remix via {rpc}; "
-            "call [bold]revive.map_account[/bold] once first"
-        )
+        if chain == V3_TESTNET_CHAIN:
+            how = (f"deploy [bold]Solidity[/bold] with Foundry/Hardhat/Remix via the EVM RPC {V3_EVM_RPC} "
+                   f"(chain ID {V3_EVM_CHAIN_ID})")
+        else:
+            # No public eth-rpc for this chain (Mainnet V3): revive extrinsics still work.
+            how = ("deploy [bold]Solidity[/bold] via revive extrinsics (no public EVM RPC yet); "
+                   "price it first with [bold]pdk simulate --deploy … --node <this node>[/bold]")
+        return f"pallet-revive (PolkaVM) — {how}; call [bold]revive.map_account[/bold] once first"
     if "Contracts" in pallet_names:
         return (
             "pallet-contracts, API v5 — supports [bold]ink! 3.x only[/bold] (ink! 4.x+ will not deploy)"
