@@ -151,3 +151,17 @@ def test_broadcast_classifies_ok_reverted_unmined_and_names_errors_from_out(tmp_
     (tmp_path / "out" / "notes.json").write_text('{"not": "an artifact"}')
     assert [t["status"] for t in evm.broadcast_txs(str(tmp_path / "broadcast"))] == ["ok", "reverted", "unmined"]
     assert evm.project_selectors(str(run_dir / "run-latest.json")) == {"0x1cdde67b": "Closed()"}
+
+
+def test_real_forge_run_1010_is_explained_as_a_gas_limit_too_low(monkeypatch) -> None:
+    # A real `forge script --broadcast` on the V3 testnet (2026-12-16): forge's local EVM
+    # simulation set gas 391,285; revive needed ~1.7e15, so the pool answered 1010.
+    from pathlib import Path
+
+    fixture = str(Path(__file__).parent / "fixtures" / "forge_run_1010.json")
+    [t] = evm.broadcast_txs(fixture)
+    assert (t["status"], t["hash"], t["function"]) == ("unmined", None, "submitFix(string,string)")
+    monkeypatch.setattr(evm, "rpc", _fake({"eth_gasPrice": hex(5070), "eth_getBalance": hex(46 * 10**18),
+                                           "eth_estimateGas": hex(1_706_551_448_957_221)}))
+    cause = evm.unmined_cause("u", t["raw"])
+    assert "391,285" in cause and "--skip-simulation" in cause
