@@ -1,0 +1,38 @@
+{
+  "transactions": [
+    {
+      "hash": null,
+      "transactionType": "CALL",
+      "contractName": null,
+      "contractAddress": "0xfddf91c7a52eb4dc47cb1d142b4b2a81ab8ae22e",
+      "function": "submitFix(string,string)",
+      "arguments": [
+        "txpool.InvalidTransaction",
+        "1010 Invalid Transaction = the pool refused it before running: balance < gas limit x gas price (+ value), or a gas limit below the base weight. Run: pdk simulate --call <contract> --data <calldata> --from <you> to see the exact shortfall before sending."
+      ],
+      "transaction": {
+        "from": "0x4c4e90c73214dba264935dac300971f3cbfeabee",
+        "to": "0xfddf91c7a52eb4dc47cb1d142b4b2a81ab8ae22e",
+        "gas": "0x5f875",
+        "value": "0x0",
+        "input": "0x6982a4b70000000000000000000000000000000000000000000000000000000000000040000000000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000000000197478706f6f6c2e496e76616c69645472616e73616374696f6e0000000000000000000000000000000000000000000000000000000000000000000000000000fd3130313020496e76616c6964205472616e73616374696f6e203d2074686520706f6f6c2072656675736564206974206265666f72652072756e6e696e673a2062616c616e6365203c20676173206c696d697420782067617320707269636520282b2076616c7565292c206f72206120676173206c696d69742062656c6f77207468652062617365207765696768742e2052756e3a2070646b2073696d756c617465202d2d63616c6c203c636f6e74726163743e202d2d64617461203c63616c6c646174613e202d2d66726f6d203c796f753e20746f20736565207468652065786163742073686f727466616c6c206265666f72652073656e64696e672e000000",
+        "nonce": "0x8",
+        "chainId": "0x190f1ca9"
+      },
+      "additionalContracts": [],
+      "isFixedGasLimit": false
+    }
+  ],
+  "receipts": [],
+  "libraries": [],
+  "pending": [],
+  "returns": {
+    "id": {
+      "internal_type": "uint256",
+      "value": "1"
+    }
+  },
+  "timestamp": 1797387711301,
+  "chain": 420420777,
+  "commit": "a55a726"
+}

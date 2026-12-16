@@ -184,7 +184,10 @@ def _debug_broadcast(path: str, rpc_url: str, abi: str | None, offline: bool, js
             except Exception as exc:  # noqa: BLE001 — keep going: one bad trace shouldn't hide the rest
                 t["error"] = f"trace failed: {exc}"
         else:
-            t["error"] = "never mined: the pool dropped it (on revive usually 1010: balance < gas × price)"
+            try:
+                t["error"] = evm.unmined_cause(rpc_url, t["raw"])
+            except Exception as exc:  # noqa: BLE001
+                t["error"] = f"never mined (dry-run failed: {exc})"
     if json_out:
         typer.echo(jsonlib.dumps({"total": len(txs), "failed": len(bad), "txs": txs}))
     else:
@@ -192,11 +195,12 @@ def _debug_broadcast(path: str, rpc_url: str, abi: str | None, offline: bool, js
                       f"{'[green]all succeeded[/green]' if not bad else f'[red]{len(bad)} failed[/red]'}.")
         for t in bad:
             what = t.get("function") or (f"deploy {t['contract']}" if t["type"] == "CREATE" else t["contract"]) or "tx"
-            console.print(f"\n[red]✗[/red] {escape(str(what))}  [dim]{escape(str(t['hash']))}[/dim]")
+            console.print(f"\n[red]✗[/red] {escape(str(what))}  [dim]{escape(t['hash'] or '(never sent: no hash)')}[/dim]")
             console.print(f"  [red]{escape(str(t.get('error')))}[/red]")
             if t.get("reason") and t["reason"] != t.get("error"):
                 console.print(f"  {escape(t['reason'])}")
             hint = (f"pdk debug {t['hash']} --evm" if t["status"] == "reverted"
+                    else "forge script … --skip-simulation" if "--skip-simulation" in str(t.get("error"))
                     else "pdk simulate --deploy/--call … --from <sender>  (checks the balance first)")
             console.print(f"  [dim]next:[/dim] {escape(hint)}")
     if exit_code and bad:

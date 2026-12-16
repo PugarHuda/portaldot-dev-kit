@@ -314,8 +314,27 @@ def broadcast_txs(path: str) -> list[dict]:
             r = receipts.get(h)
             status = "unmined" if r is None else ("ok" if int(r.get("status", "0x0"), 16) == 1 else "reverted")
             out.append({"file": str(f), "hash": t.get("hash"), "type": t.get("transactionType"),
-                        "contract": t.get("contractName"), "function": t.get("function"), "status": status})
+                        "contract": t.get("contractName"), "function": t.get("function"), "status": status,
+                        "raw": t.get("transaction") or {}})
     return out
+
+
+def unmined_cause(rpc_url: str, raw: dict) -> str:
+    """Why the pool dropped a broadcast tx: re-run its exact payload through preflight()."""
+    sender = raw.get("from")
+    if not sender:
+        return "never mined: the pool dropped it (on revive usually 1010)"
+    limit = int(raw.get("gas") or "0x0", 16)
+    p = preflight(rpc_url, sender, raw.get("input") or raw.get("data") or "0x", to=raw.get("to"),
+                  value=int(raw.get("value") or "0x0", 16))
+    if p.verdict == "revert":
+        return f"would revert now: {p.error or 'no revert data'}"
+    if p.gas and limit and limit < p.gas:
+        return (f"1010: gas limit {limit:,} is below what revive needs ({p.gas:,}). forge sized it from its "
+                "local EVM simulation; re-run with --skip-simulation so the node estimates it")
+    if p.verdict == "insufficient":
+        return f"1010: balance {p.balance / 10**EVM_DECIMALS:,.4f} POT < gas × price + value"
+    return "never mined, yet it passes a dry-run now: likely a nonce clash or a transient pool ban (1012); resend"
 
 
 def project_selectors(start: str) -> dict[str, str]:

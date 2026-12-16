@@ -1622,7 +1622,9 @@ system.Unauthorized:
 txpool.InvalidTransaction:
   summary: "The node refused the tx before executing it (eth-rpc error 1010). The usual cause is that the sender can't cover gas limit × gas price + value, or the gas limit is below the call's minimum weight."
   steps:
-    - "Check the balance: it must cover gas_limit × gas_price + value. On V3 a storage-writing call needs ~2.4 tPOT, and a fresh contract deploy ~140 tPOT, mostly storage deposit."
+    - "Check the balance: it must cover gas_limit × gas_price + value. On V3 a storage-writing call needs ~2.4 tPOT, and a fresh contract deploy ~131 tPOT, mostly the code deposit (redeploying identical bytecode skips it: ~32 tPOT)."
     - "Don't hand-set a low gas limit: use eth_estimateGas (`cast estimate`, Hardhat's default). A limit below the call's base weight is also rejected with 1010."
+    - "`forge script` sizes the gas limit from its own local EVM run (e.g. 391,285), far below what revive needs (~1.7e15 for a storage write), so every tx gets 1010. Add `--skip-simulation` so the node estimates it. Verified on the V3 testnet. `pdk debug --broadcast broadcast/` shows this per tx."
+    - "Check before sending: `pdk simulate --call <contract> --data <calldata> --from <you>` (or `--deploy <artifact>`) prints the cost and the shortfall."
     - "If you pre-sign (`cast mktx`, a backend signer), check the nonce and chain ID 420420777 against the node."
     - "Nothing reached the chain, so there is no tx hash to debug. Fix the cause and resend."

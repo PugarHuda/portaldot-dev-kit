@@ -7,6 +7,16 @@ TypeScript companion (`pdk-ts`) tracks its own changelog at
 [`pdk-ts/CHANGELOG.md`](pdk-ts/CHANGELOG.md). Milestones cross-referenced
 here for repo-level chronology.
 
+## [Unreleased]
+### Changed
+- **`pdk debug --broadcast` explains never-mined txs**: it re-runs the exact payload through
+  the preflight. Found on a real `forge script` run against the V3 testnet: forge sizes the gas
+  limit from its local EVM simulation (391,285), revive needs ~1.7e15, and the pool answers 1010.
+  pdk now says so and suggests `--skip-simulation`, which was verified to work. The real run is
+  kept as a test fixture.
+- KB `txpool.InvalidTransaction`: added the forge-script cause and the `pdk simulate` check.
+  Deploy cost corrected to ~131 tPOT fresh / ~32 tPOT for already-stored bytecode.
+
 ## [0.5.0] — 2026-12-14
 ### Added
 - **`pdk simulate --deploy <artifact> / --call <addr> --from 0x…`**: dry-runs a Solidity tx on
