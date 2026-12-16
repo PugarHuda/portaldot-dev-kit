@@ -3,9 +3,12 @@ name: pdk-ts publish
 # Publishes pdk-ts to npm on tags of the form `pdk-ts-vX.Y.Z` or
 # `pdk-ts-vX.Y.Z-alpha.N`. Manual dispatch also supported.
 #
-# Prerequisites (one-time, in the repo Settings → Secrets):
-#   NPM_TOKEN — an automation token with publish scope on the
-#               `portaldot-pdk-ts` package.
+# Auth: npm Trusted Publishing (OIDC), no token. One-time setup on npmjs.com:
+#   portaldot-pdk-ts → Settings → Trusted Publisher → GitHub Actions,
+#   repo PugarHuda/portaldot-dev-kit, workflow pdk-ts-publish.yml.
+# Needs npm >= 11.5.1 and id-token: write, and NODE_AUTH_TOKEN must NOT be set
+# (a token, even a placeholder, takes precedence over OIDC). The old NPM_TOKEN
+# secret expired, which is why alpha.8-alpha.10 never reached npm.
 
 on:
   push:
@@ -29,12 +32,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # No registry-url: setup-node would write an .npmrc with a placeholder token
+      # that shadows OIDC. The default registry is already registry.npmjs.org.
       - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
           cache: npm
           cache-dependency-path: pdk-ts/package-lock.json
-          registry-url: 'https://registry.npmjs.org'
+
+      - name: npm with trusted publishing (>= 11.5.1)
+        run: npm install -g npm@^11.5.1 && npm --version
 
       - name: Install
         run: npm ci
@@ -69,11 +76,7 @@ jobs:
       - name: Publish (dry run on non-tag runs)
         run: npm publish --access public --tag ${{ steps.tag.outputs.DIST_TAG }} --dry-run
         if: github.event_name == 'workflow_dispatch'
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Publish
         run: npm publish --access public --provenance --tag ${{ steps.tag.outputs.DIST_TAG }}
         if: startsWith(github.ref, 'refs/tags/pdk-ts-v')
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
