@@ -15,32 +15,34 @@
  */
 
 import {Command} from 'commander';
-import {VERSION} from './core/config.js';
 import {installConsoleFilter} from './core/chain.js';
+import {VERSION} from './core/config.js';
 
 // CLI-only side effect: silence @polkadot/api's verbose stdout so that
 // `--json` output stays pure JSON. Library consumers of `portaldot-pdk-ts`
 // never load this file — their console stays untouched.
 installConsoleFilter();
-import * as doctor from './commands/doctor.js';
+
 import * as accounts from './commands/accounts.js';
-import * as version from './commands/version.js';
-import * as pallets from './commands/pallets.js';
-import * as storage from './commands/storage.js';
-import * as keys from './commands/keys.js';
-import * as explain from './commands/explain.js';
-import * as diagnose from './commands/diagnose.js';
-import * as examples from './commands/examples.js';
-import * as kb from './commands/kb.js';
-import * as report from './commands/report.js';
-import * as simulate from './commands/simulate.js';
-import * as send from './commands/send.js';
-import * as fund from './commands/fund.js';
 import * as assets from './commands/assets.js';
 import * as call from './commands/call.js';
-import * as seed from './commands/seed.js';
-import * as watch from './commands/watch.js';
 import * as debug from './commands/debug.js';
+import * as diagnose from './commands/diagnose.js';
+import * as doctor from './commands/doctor.js';
+import * as evmCmd from './commands/evm.js';
+import * as examples from './commands/examples.js';
+import * as explain from './commands/explain.js';
+import * as fund from './commands/fund.js';
+import * as kb from './commands/kb.js';
+import * as keys from './commands/keys.js';
+import * as pallets from './commands/pallets.js';
+import * as report from './commands/report.js';
+import * as seed from './commands/seed.js';
+import * as send from './commands/send.js';
+import * as simulate from './commands/simulate.js';
+import * as storage from './commands/storage.js';
+import * as version from './commands/version.js';
+import * as watch from './commands/watch.js';
 
 const program = new Command();
 
@@ -226,7 +228,15 @@ program
   .option('--node <url>', 'WebSocket endpoint (overrides PDK_TS_NODE)')
   .option('--timeout <seconds>', 'connect timeout in seconds')
   .option('--json', 'emit machine-readable JSON')
-  .action((opts) => simulate.run(opts));
+  .option('--deploy <artifact>', 'V3 EVM: dry-run deploying this Foundry/Hardhat artifact (or hex file)')
+  .option('--call <address>', 'V3 EVM: dry-run a call to this contract (with --data)')
+  .option('--data <hex>', 'calldata for --call, or ABI-encoded constructor args appended to --deploy')
+  .option('--value <pot>', 'POT sent with the EVM tx (msg.value)')
+  .option('--from <address>', 'EVM sender (0x…) whose balance pays the gas')
+  .option('--rpc <url>', 'Portaldot V3 eth-rpc endpoint (default: the V3 testnet)')
+  .option('--abi <path>', 'ABI/artifact to name custom errors (defaults to the --deploy artifact)')
+  .option('--exit-code', 'EVM mode: exit 2 when the tx is predicted to fail')
+  .action((opts) => (opts.deploy || opts.call ? evmCmd.simulateEvm(opts) : simulate.run(opts)));
 
 program
   .command('debug [txhash]')
@@ -236,7 +246,11 @@ program
   .option('--timeout <seconds>', 'connect timeout in seconds')
   .option('--exit-code', 'exit 2 when a failure is decoded (for CI gating)')
   .option('--json', 'emit machine-readable JSON')
-  .action((txhash, opts) => debug.run(txhash, opts));
+  .option('--evm', 'the hash is an Ethereum tx (Solidity on V3): trace it via the eth-rpc')
+  .option('--rpc <url>', 'EVM JSON-RPC used with --evm (default: the V3 testnet)')
+  .option('--abi <path>', 'ABI or Foundry/Hardhat artifact, to name your own custom errors')
+  .option('--offline', "with --evm: don't query the public signature database")
+  .action((txhash, opts) => (opts.evm && txhash ? evmCmd.debugEvm(txhash, opts) : debug.run(txhash, opts)));
 
 program
   .command('report')

@@ -52,4 +52,4 @@ export function validateNodeUrl(url: string): void {
   }
 }
 
-export const VERSION = '0.2.0-alpha.9';
+export const VERSION = '0.2.0-alpha.10';
