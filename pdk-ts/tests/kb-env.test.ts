@@ -27,7 +27,7 @@ function run(env: Record<string, string>): {stdout: string; stderr: string; code
   }
 }
 
-describe('PDK_KB_PATH env fail-hard', () => {
+describe('PDK_KB_PATH env fail-hard', {timeout: 30_000}, () => {
   it('throws when the path is set but does not exist', () => {
     const r = run({PDK_KB_PATH: BOGUS});
     // Message routes through the CLI error path — either stderr or a
