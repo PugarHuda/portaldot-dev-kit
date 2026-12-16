@@ -52,7 +52,8 @@ def predict_outcome(amount: float, fee: float, balance: float,
 
 def run(
     amount: float = typer.Option(1.0, "--amount", help="POT to simulate transferring (Alice → Bob)."),
-    node: str = typer.Option(DEFAULT_NODE_URL, "--node", help="Portaldot node WS endpoint."),
+    node: str = typer.Option(None, "--node", help="Portaldot node WS endpoint or alias (mainnet/testnet/local). "
+                             "With --deploy/--call it dry-runs through the node's ReviveApi instead of the eth-rpc."),
     ai: bool = typer.Option(False, "--ai", help="Force the AI fee breakdown even when no key is set (prints the setup hint)."),
     no_ai: bool = typer.Option(False, "--no-ai", help="Skip the AI fee breakdown even if PDK_AI_KEY is set."),
     deploy: str = typer.Option(None, "--deploy", help="V3 EVM: dry-run deploying this artifact (Foundry/Hardhat JSON or hex file)."),
@@ -72,8 +73,9 @@ def run(
     """
     if deploy or call:
         _simulate_evm(deploy=deploy, call=call, data=data, value=value, sender=sender, rpc_url=rpc_url,
-                      abi=abi, as_json=as_json, exit_code=exit_code)
+                      abi=abi, as_json=as_json, exit_code=exit_code, node=node)
         return
+    node = node or DEFAULT_NODE_URL
     if amount < 0:
         console.print("[red]Amount must be non-negative.[/red]")
         raise typer.Exit(code=1)
@@ -168,7 +170,7 @@ def _ai_fee_breakdown(*, amount: float, fee: float, weight, explicit: bool) -> N
                         border_style="yellow"))
 
 
-def _simulate_evm(*, deploy, call, data, value, sender, rpc_url, abi, as_json, exit_code) -> None:
+def _simulate_evm(*, deploy, call, data, value, sender, rpc_url, abi, as_json, exit_code, node=None) -> None:
     import json
     from decimal import Decimal, InvalidOperation
 
@@ -180,8 +182,9 @@ def _simulate_evm(*, deploy, call, data, value, sender, rpc_url, abi, as_json, e
 
     if deploy and call:
         fail("Use --deploy or --call, not both.")
-    if not sender or not re.fullmatch(r"0x[0-9a-fA-F]{40}", sender):
-        fail("--from needs the sender's EVM address (0x + 40 hex): its balance decides the 1010 check.")
+    if not sender or (not node and not re.fullmatch(r"0x[0-9a-fA-F]{40}", sender)):
+        fail("--from needs the sender's EVM address (0x + 40 hex): its balance decides the 1010 check."
+             + ("" if node else " With --node an SS58 address works too."))
     if call and not re.fullmatch(r"0x[0-9a-fA-F]{40}", call):
         fail("--call needs a contract address (0x + 40 hex).")
     if data and not re.fullmatch(r"(0x)?([0-9a-fA-F]{2})*", data):
@@ -198,6 +201,10 @@ def _simulate_evm(*, deploy, call, data, value, sender, rpc_url, abi, as_json, e
         known = evm.selectors_from_abi(abi or deploy) if (abi or deploy) else {}
     except (OSError, ValueError) as exc:
         fail(str(exc))
+    if node:
+        _simulate_node(node=node, deploy=deploy, call=call, payload=payload, value=value, sender=sender,
+                       known=known, as_json=as_json, exit_code=exit_code)
+        return
     try:
         p = evm.preflight(rpc_url, sender, payload, to=call, value=wei, known=known)
     except Exception as exc:  # noqa: BLE001 — network / RPC down
@@ -243,5 +250,86 @@ def _simulate_evm(*, deploy, call, data, value, sender, rpc_url, abi, as_json, e
             console.print("[dim]Code is stored once per hash: redeploying identical bytecode skips the code deposit, "
                           "so a fresh build costs more than a redeploy.[/dim]")
         console.print("[dim]Nothing was submitted (eth_estimateGas dry-run + balance check).[/dim]")
+    if exit_code and fails:
+        raise typer.Exit(code=2)
+
+
+def _simulate_node(*, node, deploy, call, payload, value, sender, known, as_json, exit_code) -> None:
+    """--deploy/--call via the node's ReviveApi: works on Mainnet V3, which has no eth-rpc."""
+    import json
+    from decimal import Decimal
+
+    from pdk.core import evm, revive
+
+    try:
+        substrate = connect(node)
+    except Exception as exc:  # noqa: BLE001
+        console.print(f"[red]Cannot reach a Portaldot node at {escape(node)}: {escape(str(exc))}[/red]")
+        raise typer.Exit(code=1)
+
+    from pdk.core.knowledge import build_live_index
+
+    # Not metadata.get_module_error(): it indexes variants by list position, but revive's error
+    # variants carry explicit indices (ContractReverted is 26 at position 23), so it mis-names them.
+    live = build_live_index(substrate)
+
+    def error_name(pallet: int, err: int) -> str | None:
+        return live.get(f"{pallet}.{err}")
+
+    raw = bytes.fromhex(payload.removeprefix("0x"))
+    native = int(Decimal(value) * 10**POT_DECIMALS)
+    try:
+        p = revive.preflight(substrate, sender, code=raw if deploy else None, dest=call,
+                             data=b"" if deploy else raw, value=native, error_name=error_name)
+    except Exception as exc:  # noqa: BLE001 — RPC / decoding failure
+        console.print(f"[red]Dry-run through {escape(node)} failed: {escape(str(exc))}[/red]")
+        raise typer.Exit(code=1)
+    err = reason = None
+    if p.verdict == "revert":
+        err, reason, sel = evm.decode_revert(p.revert_data)
+        if err is None and sel:
+            err = known.get(sel) or evm.lookup_selectors([sel]).get(sel) or f"custom error {sel}"
+    else:
+        err = p.error
+    unit = 10**POT_DECIMALS
+    pot = lambda v: None if v is None else v / unit  # noqa: E731
+    fails = p.verdict in ("insufficient", "revert", "error")
+    kb_key = ("txpool.InvalidTransaction" if p.verdict == "insufficient" and not p.priced_by_probe
+              else err.replace("Revive.", "revive.") if (p.verdict == "error" and err) else None)
+    if as_json:
+        print(json.dumps({
+            "mode": "deploy" if deploy else "call", "path": "node", "node": node, "chain": str(substrate.chain),
+            "from": sender, "to": call, "verdict": p.verdict, "willFail": fails,
+            "feePot": pot(p.fee), "depositPot": pot(p.deposit), "costPot": pot(p.cost),
+            "balancePot": pot(p.balance), "pricedByProbe": p.priced_by_probe, "address": p.address,
+            "error": err, "reason": reason, "kbKey": kb_key}))
+    else:
+        t = Table(title=f"pdk simulate --{'deploy' if deploy else 'call'} — dry-run on {escape(str(substrate.chain))} "
+                        "(ReviveApi, not submitted)", show_header=False)
+        t.add_row("From", sender)
+        t.add_row("To", call or (f"(new contract at {p.address})" if p.address else "(new contract)"))
+        t.add_row("Sender balance", f"{p.balance / unit:,.6f} POT")
+        if p.cost is not None:
+            t.add_row("Fee", f"{p.fee / unit:,.6f} POT")
+            t.add_row("Storage deposit", f"{p.deposit / unit:,.6f} POT" + (" (refund)" if p.deposit < 0 else ""))
+            t.add_row("Total needed", f"{(p.cost + native) / unit:,.6f} POT")
+        verdicts = {
+            "ok": "[green]likely SUCCEED[/green]",
+            "tight": "[yellow]likely SUCCEED, but under 10% headroom[/yellow]",
+            "insufficient": "[red]would FAIL — the sender can't cover fee + storage deposit[/red]",
+            "revert": f"[red]would REVERT — {escape(err or 'no revert data')}[/red]",
+            "error": f"[red]would FAIL — {escape(err or 'dispatch error')}[/red]",
+        }
+        t.add_row("Prediction", verdicts[p.verdict])
+        console.print(t)
+        if reason and reason != err:
+            console.print(f"[dim]reason:[/dim] {escape(reason)}")
+        if p.priced_by_probe:
+            console.print("[dim]The sender couldn't pay, so the price was taken from a funded account's dry-run.[/dim]")
+        if p.verdict == "insufficient" and p.cost is not None:
+            console.print(f"Top up ~{(p.cost * 1.1 + native - p.balance) / unit:,.4f} POT.")
+        if kb_key and p.verdict == "error":
+            console.print(f"See [bold]pdk explain {escape(kb_key)}[/bold].")
+        console.print("[dim]Nothing was submitted (state_call ReviveApi dry-run + TransactionPayment fee).[/dim]")
     if exit_code and fails:
         raise typer.Exit(code=2)

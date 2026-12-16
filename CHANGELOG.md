@@ -8,6 +8,16 @@ TypeScript companion (`pdk-ts`) tracks its own changelog at
 here for repo-level chronology.
 
 ## [Unreleased]
+### Added
+- **`pdk simulate --deploy/--call … --node mainnet`**: dry-runs through the node's `ReviveApi`
+  (`state_call` to `ReviveApi_instantiate` / `ReviveApi_call`), so it works on Mainnet V3, which
+  publishes no eth-rpc. Fee (TransactionPayment) and storage deposit are reported separately.
+  When the sender can't pay, the runtime fails before it prices anything, so the price is taken
+  from a funded account's read-only dry-run. Verified live: a fresh FailLens deploy on Mainnet V3
+  costs 141.27 POT; on the testnet `award()` comes back as `Closed()`.
+  The MCP tool `simulate_evm` gains `node`.
+- `pdk/core/revive.py`: small SCALE codec for `ContractResultV1`, laid out from the live V15 metadata.
+
 ### Changed
 - **`pdk debug --broadcast` explains never-mined txs**: it re-runs the exact payload through
   the preflight. Found on a real `forge script` run against the V3 testnet: forge sizes the gas

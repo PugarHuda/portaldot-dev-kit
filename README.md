@@ -444,6 +444,10 @@ The first push after this fixes auto-deploy permanently.
   - the decoded revert, if it would revert (`Closed()`, `Error("…")`, `Panic`);
   - whether the sender can pay. Otherwise the pool's only answer is an opaque `1010 Invalid Transaction`.
 
+  **Add `--node mainnet`** (or `testnet`, a ws URL) to dry-run through the node's `ReviveApi` runtime API instead.
+  That works on Mainnet V3, which has no eth-rpc. It reports fee and storage deposit separately, and
+  `--from` may be an SS58 address. Example: a fresh FailLens deploy on Mainnet V3 needs **141.27 POT**
+  (140.37 deposit + 0.90 fee).
   `--json --exit-code` makes it a CI gate. Note: code is stored once per hash, so redeploying identical
   bytecode costs ~4× less than a fresh build (32 vs 131 tPOT for FailLens).
 - **[FailLens](https://faillens.vercel.app)**, a separate pdk product, handles the errors pdk can't decode yet:
